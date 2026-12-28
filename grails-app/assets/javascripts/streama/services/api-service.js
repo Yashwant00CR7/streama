@@ -154,6 +154,9 @@ angular.module('streama').factory('apiService', function ($http, $rootScope, con
     },
 
     file: {
+      createShare: function (id, mode) {
+        return $http.post('file/createShare', {id: id, mode: mode});
+      },
       localFiles: function(path) {
         return $http.get('file/localFiles.json', {params: {path: path}});
       },

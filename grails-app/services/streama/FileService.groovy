@@ -16,22 +16,28 @@ class FileService {
 
   def serveVideo(request, response, java.io.File rawFile, File file) {
     def rangeHeader = request.getHeader("Range")
-    //bytes=391694320-
-
-
-    def fileLength = rawFile.length()
-    def contentLength = rawFile.length().toString()
-    def rangeEnd = fileLength.toLong()-1
-    def rangeStart
-
-    if(rangeHeader){
-      String[] range = rangeHeader.substring(6).split("-")
-      rangeStart = range[0].toLong()
-      if (range.length == 2)
-        rangeEnd = range[1].toLong()
-
-      contentLength = rangeEnd + 1 - rangeStart
+    long fileLength = rawFile.length()
+    long rangeStart = 0
+    long rangeEnd = fileLength - 1
+    if (rangeHeader) {
+      def range = rangeHeader =~ /^bytes=(\d{0,18})-(\d{0,18})$/
+      if (!range.matches() || (!range[0][1] && !range[0][2])) {
+        rangeHeader = null // Ignore unsupported or malformed ranges.
+      } else {
+        if (range[0][1]) {
+          rangeStart = range[0][1].toLong()
+          if (range[0][2]) rangeEnd = Math.min(rangeEnd, range[0][2].toLong())
+        } else {
+          rangeStart = Math.max(0L, fileLength - range[0][2].toLong())
+        }
+        if (rangeStart > rangeEnd) {
+          response.setHeader('Content-Range', "bytes */$fileLength")
+          response.setStatus(416)
+          return
+        }
+      }
     }
+    long contentLength = rangeEnd + 1 - rangeStart
     String sha256Hex = file.sha256Hex ?: DigestUtils.sha256Hex(rawFile.absolutePath)
     //add html5 video headers
     response.addHeader("Accept-Ranges", "bytes")
@@ -39,10 +45,10 @@ class FileService {
     response.addHeader("Keep-Alive", "timeout=5, max=100")
     response.addHeader("Content-Length", contentLength.toString())
     response.addHeader("Last-Modified", (file.lastUpdated).format("EEE, dd MMM yyyy hh:MM:ss 'GMT'"))
-    response.addHeader("Cache-Control", 'public,max-age=3600,public')
+    if (!response.containsHeader("Cache-Control")) response.addHeader("Cache-Control", 'public,max-age=3600,public')
     response.addHeader("Etag", "\"${sha256Hex}\"")
     String contentType = getContentTypeForFile(rawFile.name)
-    response.addHeader("Content-Type", contentType)
+    response.setHeader("Content-Type", contentType)
 
 
     if(rangeHeader){
@@ -51,6 +57,7 @@ class FileService {
     }
 
 
+    if (request.method == "HEAD") return
     FileInputStream fis
 
     //Read and write bytes of file incrementally into the outputstream
@@ -62,17 +69,16 @@ class FileService {
     }
     byte[] buffer = new byte[65536]  // 64KB buffer for high bitrate streams
 
-    if(rangeStart){
-      fis.skip(rangeStart)
-    }
-
     try{
-      while (true){
-        int read = fis.read(buffer)
+      fis.channel.position(rangeStart)
+      while (contentLength > 0){
+        int read = fis.read(buffer, 0, (int) Math.min(contentLength, (long) buffer.length))
+
         if (read == -1){
           break
         }
         response.outputStream.write(buffer, 0, read)
+        contentLength -= read
       }
     }catch(Exception e){
 //      log.error('caught exception for video playback. ' + e.message)

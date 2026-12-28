@@ -199,6 +199,31 @@ angular.module('streama').controller('modalFileCtrl', [
       modalService.openSubtitlesManagerModal(video);
     };
 
+    $scope.createShare = function (file, mode) {
+      $scope.share = null;
+      $scope.sharing = true;
+      apiService.file.createShare(file.id, mode).then(function (response) {
+        if (!response.data.token) {
+          alertify.error('Could not create link.');
+          return;
+        }
+        var link = document.createElement('a');
+        link.href = 'file/sharedVideo?token=' + encodeURIComponent(response.data.token);
+        $scope.share = {url: link.href, mode: mode, name: file.originalFilename};
+      }, function () {
+        alertify.error('Could not create link.');
+      }).finally(function () {
+        $scope.sharing = false;
+      });
+    };
+
+    $scope.canShare = !!navigator.share;
+    $scope.sendLink = function () {
+      navigator.share({url: $scope.share.url}).catch(function (error) {
+        if (error.name !== 'AbortError') alertify.error('Select and copy the link instead.');
+      });
+    };
+
     function generateDownloadUrl(id) {
       var loc = window.location.origin;
       return loc + '/file/serve/' + id;
