@@ -163,6 +163,41 @@ class FileController {
     respond status: OK
   }
 
+  static allowedMethods = [createShare: 'POST', sharedVideo: ['GET', 'HEAD']]
+
+  private boolean shareable(File file) {
+    file && !file.externalLink && fileService.allowedVideoFormats.contains(file.extension)
+  }
+
+  @Transactional
+  def createShare() {
+    def data = request.JSON
+    File file = data.id ? File.get(data.id) : null
+    if (!shareable(file) || !(data.mode in ['stream', 'download'])) {
+      render status: 400
+      return
+    }
+    response.setHeader('Cache-Control', 'no-store')
+    render([token: MovieShare.issue(file.id, data.mode)] as JSON)
+  }
+
+  def sharedVideo() {
+    response.setHeader('Cache-Control', 'private, no-store')
+    response.setHeader('Referrer-Policy', 'no-referrer')
+    response.setHeader('X-Content-Type-Options', 'nosniff')
+    def share = MovieShare.resolve(params.token)
+    File file = share ? File.get(share.videoFileId) : null
+    if (!shareable(file)) {
+      render status: 404
+      return
+    }
+    String name = (file.originalFilename ?: 'movie').replaceAll(/[^a-zA-Z0-9 ._-]/, '_')
+    if (!name.toLowerCase().endsWith(file.extension)) name += file.extension
+    String disposition = share.mode == 'download' ? 'attachment' : 'inline'
+    response.setHeader('Content-Disposition', disposition + '; filename="' + name + '"')
+    return serveFile(file, share.mode == 'download')
+  }
+
   def serve() {
     if (!params.id) {
       return;
@@ -183,6 +218,10 @@ class FileController {
       return
     }
 
+    return serveFile(file, false)
+  }
+
+  private def serveFile(File file, boolean download) {
     def filePath = uploadService.getPath(file)
 
     if(!filePath){
@@ -192,7 +231,7 @@ class FileController {
       return
     }
 
-    if(request.method == 'HEAD'){
+    if(request.method == 'HEAD' && (!download && file.needsTranscoding || !fileService.allowedVideoFormats.contains(file.extension))){
       render(status: OK)
       return
     }
@@ -203,7 +242,7 @@ class FileController {
 
     if(fileService.allowedVideoFormats.contains(file.extension)){
       // Check if file needs transcoding and handle accordingly
-      if (file.needsTranscoding && ffmpegService?.isTranscodingAvailable()) {
+      if (!download && file.needsTranscoding && ffmpegService?.isTranscodingAvailable()) {
         def transcodingResult = handleTranscodedServe(file, rawFile, filePath)
         if (transcodingResult) {
           render (transcodingResult as JSON)
@@ -370,7 +409,7 @@ class FileController {
       try {
         response.contentType = 'video/mp4'
         response.addHeader("Accept-Ranges", "bytes")
-        response.addHeader("Cache-Control", 'public,max-age=3600')
+        if (!response.containsHeader("Cache-Control")) response.addHeader("Cache-Control", 'public,max-age=3600')
 
         ffmpegService.streamMuxedVideo(
           response.outputStream,

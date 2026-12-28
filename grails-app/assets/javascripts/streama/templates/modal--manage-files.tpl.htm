@@ -103,7 +103,12 @@
       <tbody>
       <tr ng-repeat="file in video.videoFiles">
         <td>{{file.id}}</td>
-        <td>{{file.originalFilename}}</td>
+        <td>{{file.originalFilename}}
+          <div ng-if="!file.externalLink && !isEditing(file)">
+            <button type="button" class="btn btn-xs btn-primary" ng-disabled="sharing" ng-click="createShare(file, 'stream')">Stream link</button>
+            <button type="button" class="btn btn-xs btn-primary" ng-disabled="sharing" ng-click="createShare(file, 'download')">Download link</button>
+          </div>
+        </td>
         <td>{{file.contentType}}</td>
         <td class="text-center">
           <i ng-if="!isEditing(file)" ng-class="{'ion-checkmark-round text-success': file.isDefault, 'ion-close-round text-danger': !file.isDefault}"></i>
@@ -122,6 +127,13 @@
       </tr>
       </tbody>
     </table>
+
+    <div class="form-group" ng-if="share">
+      <label for="movie-share-url">{{share.mode === 'download' ? 'Download' : 'Stream'}} link for {{share.name}}</label>
+      <input id="movie-share-url" class="form-control" readonly ng-value="share.url" ng-click="$event.target.select()">
+      <small>Anyone with this link can open it for 24 hours. Select the link to copy it.</small>
+      <button type="button" class="btn btn-sm btn-primary" ng-if="canShare" ng-click="sendLink()">Send link</button>
+    </div>
 
     <div ng-show="video.subtitles.length">
       <br/>
