@@ -30,13 +30,12 @@ class FileService {
     long rangeEnd = Math.min(fileLength - 1L, MAX_STREAM_CHUNK_BYTES - 1L)
     boolean hasRange = false
 
-    if (rangeHeader && rangeHeader.toLowerCase().startsWith("bytes=")) {
-      hasRange = true
-      String rangeSpec = rangeHeader.substring(6).split(",")[0].trim()
-      int dashIdx = rangeSpec.indexOf('-')
-      if (dashIdx >= 0) {
-        String startPart = rangeSpec.substring(0, dashIdx).trim()
-        String endPart = rangeSpec.substring(dashIdx + 1).trim()
+    if (rangeHeader) {
+      def range = rangeHeader =~ /^bytes=(\d{0,18})-(\d{0,18})$/
+      if (range.matches() && (range[0][1] || range[0][2])) {
+        hasRange = true
+        String startPart = range[0][1]
+        String endPart = range[0][2]
         if (!startPart && endPart) {
           long suffixLen = endPart.toLong()
           rangeStart = Math.max(0L, fileLength - suffixLen)
@@ -49,6 +48,8 @@ class FileService {
             rangeEnd = Math.min(fileLength - 1L, rangeStart + MAX_STREAM_CHUNK_BYTES - 1L)
           }
         }
+      } else {
+        rangeEnd = fileLength - 1L
       }
     } else {
       rangeEnd = fileLength - 1L
@@ -71,7 +72,9 @@ class FileService {
     response.setHeader("Keep-Alive", "timeout=5, max=100")
     response.setHeader("Content-Length", contentLength.toString())
     response.setHeader("Last-Modified", gmtFormat.format(modifiedDate))
-    response.setHeader("Cache-Control", 'public, max-age=3600')
+    if (!response.containsHeader("Cache-Control")) {
+      response.setHeader("Cache-Control", 'public, max-age=3600')
+    }
     response.setHeader("ETag", "\"${sha256Hex}\"")
     String contentType = getContentTypeForFile(rawFile.name)
     response.contentType = contentType
@@ -81,6 +84,10 @@ class FileService {
       response.setStatus(PARTIAL_CONTENT.value())
     } else {
       response.setStatus(OK.value())
+    }
+
+    if (request.method == "HEAD") {
+      return null
     }
 
     java.io.RandomAccessFile raf

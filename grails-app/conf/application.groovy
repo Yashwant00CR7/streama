@@ -77,6 +77,8 @@ grails.plugin.springsecurity.controllerAnnotations.staticRules = [
   [pattern:'/episode/**',  access :['ROLE_CONTENT_MANAGER']],
   [pattern:'/tag/**',  access :['ROLE_CONTENT_MANAGER']],
   [pattern:'/report/**',  access :['ROLE_CONTENT_MANAGER']],
+  [pattern:'/file/sharedVideo', access:['permitAll']],
+  [pattern:'/file/createShare', access:['ROLE_CONTENT_MANAGER', 'ROLE_ADMIN']],
   [pattern:'/file/**',  access :['ROLE_CONTENT_MANAGER']],
   [pattern:'/file/upload',  access :['ROLE_CONTENT_MANAGER', 'ROLE_ADMIN']],
   [pattern:'/file/getURL',  access :['ROLE_CONTENT_MANAGER', 'ROLE_ADMIN']],
