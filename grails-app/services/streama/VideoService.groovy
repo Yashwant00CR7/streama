@@ -16,6 +16,7 @@ class VideoService {
   def grailsApplication
   def settingsService
   def transcodingService
+  def ffmpegService
 
   def deleteVideoAndAssociations(Video video) {
     video.setDeleted(true)
@@ -105,9 +106,71 @@ class VideoService {
     // Probe audio codec if this is a video file and transcoding is available
     if (fileService.allowedVideoFormats.contains(file.extension)) {
       probeFileAudioCodec(file)
+      generatePosterThumbnail(videoInstance, file, false)
     }
 
     return file
+  }
+
+  /**
+   * Builds a clean human-readable title from a raw video filename.
+   */
+  static String deriveTitleFromFilename(String filename) {
+    if (!filename) return 'Untitled Movie'
+    int slashIdx = Math.max(filename.lastIndexOf('/'), filename.lastIndexOf('\\'))
+    String base = slashIdx >= 0 ? filename.substring(slashIdx + 1) : filename
+    int dotIdx = base.lastIndexOf('.')
+    if (dotIdx > 0) {
+      base = base.substring(0, dotIdx)
+    }
+    base = base.replace('_', ' ')
+               .replaceAll(/\.(?=[A-Za-z0-9]{2,})/, ' ')
+               .replaceAll(/\s+/, ' ')
+               .trim()
+    return base ?: 'Untitled Movie'
+  }
+
+  /**
+   * Extracts a thumbnail frame from the given (or default) video file and attaches it
+   * as poster_image on GenericVideo / Movie when missing (or overwrite == true).
+   */
+  File generatePosterThumbnail(Video videoInstance, File sourceFile = null, boolean overwrite = false, Double seekFraction = null) {
+    if (!videoInstance || !videoInstance.hasProperty('poster_image')) {
+      return null
+    }
+    if (videoInstance.poster_image && !overwrite) {
+      return videoInstance.poster_image
+    }
+
+    File vidFile = sourceFile ?: videoInstance.defaultVideoFile ?: videoInstance.videoFiles?.find { true }
+    if (!vidFile || !fileService.allowedVideoFormats.contains(vidFile.extension?.toLowerCase())) {
+      return null
+    }
+
+    try {
+      String videoPath = uploadService.getPath(vidFile)
+      if (!videoPath) {
+        return null
+      }
+      byte[] jpegBytes = ffmpegService?.extractThumbnailBytes(videoPath, seekFraction)
+      if (!jpegBytes) {
+        return null
+      }
+
+      File posterFile = uploadService.handleUpload(jpegBytes, [
+        name: "thumb_${videoInstance.id ?: System.currentTimeMillis()}.jpg",
+        contentType: 'image/jpeg',
+        isPublic: 'true'
+      ])
+      if (posterFile) {
+        videoInstance.poster_image = posterFile
+        videoInstance.save(flush: true, failOnError: true)
+      }
+      return posterFile
+    } catch (Exception e) {
+      log.warn("Could not generate thumbnail for video ${videoInstance?.id}: ${e.message}")
+      return null
+    }
   }
 
   /**

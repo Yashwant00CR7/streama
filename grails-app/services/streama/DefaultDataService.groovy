@@ -56,10 +56,9 @@ class DefaultDataService {
         [
             settingsKey: 'TheMovieDB API key',
             description: "API stands for Application Programming Interface. TheMovieDB's movie/TV show information database is accessible only by registering at https://www.themoviedb.org/account/signup and requesting an API-key. " +
-              "After you have sent a request form, you can see your API-key by going to the API section in your profile's settings in TheMovieDB. The API-key is required by this application to fetch " +
-              "all the nice Movie/Episode/Show data for you.",
+              "After you have sent a request form, you can see your API-key by going to the API section in your profile's settings in TheMovieDB. Optional if you only host local videos via Manage Content -> Other.",
             settingsType: 'string',
-            required: true
+            required: false
         ],
         [
           settingsKey: 'TheMovieDB API language',
@@ -321,6 +320,34 @@ class DefaultDataService {
           required: false,
           validationRequired: false
         ],
+        [
+          settingsKey: 'Watch Party TURN URL',
+          name: 'webrtc_turn_url',
+          description: 'Optional TURN relay server URL(s) for Watch Party video calls over strict mobile CGNAT/firewalls ' +
+            '(comma-separated, e.g. turn:global.relay.metered.ca:80,turns:global.relay.metered.ca:443). Free tier available at https://www.metered.ca/tools/openrelay/',
+          settingsType: 'string',
+          value: '',
+          required: false,
+          validationRequired: false
+        ],
+        [
+          settingsKey: 'Watch Party TURN Username',
+          name: 'webrtc_turn_username',
+          description: 'Optional username for the Watch Party TURN relay server.',
+          settingsType: 'string',
+          value: '',
+          required: false,
+          validationRequired: false
+        ],
+        [
+          settingsKey: 'Watch Party TURN Password',
+          name: 'webrtc_turn_credential',
+          description: 'Optional password/credential for the Watch Party TURN relay server.',
+          settingsType: 'string',
+          value: '',
+          required: false,
+          validationRequired: false
+        ],
     ]
 
     // Migration: Update old OpenSubtitles credentials setting to new API key setting
@@ -344,6 +371,7 @@ class DefaultDataService {
       Settings changedSetting = Settings.findBySettingsKeyAndDescriptionNotEqual(settingData.settingsKey, settingData.description)
       if(changedSetting){
         changedSetting.description = settingData.description
+        changedSetting.required = settingData.required
         changedSetting.save flush: true, failOnError: true
       }
     }

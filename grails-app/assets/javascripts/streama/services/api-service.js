@@ -124,6 +124,12 @@ angular.module('streama').factory('apiService', function ($http, $rootScope, con
       addLocalFile: function (params) {
         return $http.get('video/addLocalFile.json', {params: params});
       },
+      addLocalDirect: function (data) {
+        return $http.post('video/addLocalDirect.json', data);
+      },
+      generateThumbnail: function (id, seekFraction) {
+        return $http.post('video/generateThumbnail.json', {id: id, seekFraction: seekFraction});
+      },
       markAsUnviewed: function (params) {
         return $http.get('video/markAsUnviewed.json', {params: params});
       },
@@ -421,8 +427,26 @@ angular.module('streama').factory('apiService', function ($http, $rootScope, con
 		},
 
 		websocket: {
+			createSession: function (videoId) {
+				return $http.post('websocket/createSession.json', {videoId: videoId});
+			},
+			validateSession: function (sessionId, videoId, touch) {
+				return $http.get('websocket/validateSession.json', {
+					params: {
+						sessionId: sessionId,
+						videoId: videoId,
+						touch: touch === false ? 'false' : 'true'
+					}
+				});
+			},
 			triggerPlayerAction: function (params) {
 				return $http.get('websocket/triggerPlayerAction.json', {params: params});
+			},
+			sendSignal: function (payload) {
+				return $http.post('websocket/watchPartySignal.json', payload);
+			},
+			getIceServers: function (sessionId) {
+				return $http.get('websocket/iceServers.json', {params: {socketSessionId: sessionId}});
 			}
 		},
 

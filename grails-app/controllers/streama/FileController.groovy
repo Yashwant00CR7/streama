@@ -22,6 +22,7 @@ class FileController {
   def bulkCreateService
   def transcodingService
   def ffmpegService
+  def watchPartySessionService
 
   def getURL(){
     if (!params.id) {
@@ -176,10 +177,9 @@ class FileController {
       return
     }
 
-    if(!file.isPublic && !springSecurityService.isLoggedIn()){
-      response.setStatus(UNAUTHORIZED.value())
-      render ([messageCode: 'UNAUTHORIZED'] as JSON)
-      log.debug('UNAUTHORIZED')
+    if (!springSecurityService?.isLoggedIn() &&
+        !watchPartySessionService?.isAuthorizedGuestForFile(request, file)) {
+      render status: UNAUTHORIZED
       return
     }
 
@@ -192,12 +192,14 @@ class FileController {
       return
     }
 
+    java.io.File rawFile = new java.io.File(filePath)
     if(request.method == 'HEAD'){
+      response.setHeader("Accept-Ranges", "bytes")
+      response.setHeader("Content-Length", rawFile.length().toString())
+      response.contentType = fileService.allowedVideoFormats.contains(file.extension) ? fileService.getContentTypeForFile(rawFile.name) : (file.contentType ?: 'application/octet-stream')
       render(status: OK)
       return
     }
-
-    java.io.File rawFile = new java.io.File(filePath)
     response.contentType = file.contentType
 
 
@@ -428,6 +430,12 @@ class FileController {
     def file = File.get(params.getInt('id'))
     if (!file) {
       render status: NOT_FOUND
+      return
+    }
+
+    if (!springSecurityService?.isLoggedIn() &&
+        !watchPartySessionService?.isAuthorizedGuestForFile(request, file)) {
+      render status: UNAUTHORIZED
       return
     }
 

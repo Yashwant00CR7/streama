@@ -30,6 +30,12 @@ class UrlMappings {
         "/api/v1/player/video/$id"(controller: 'player', action: 'video')
         "/api/v1/player/updateViewingStatus"(controller: 'player', action: 'updateViewingStatus')
 
+        "/watch/$id"(controller: 'watch', action: 'index')
+        "/app"(controller: 'app', action: 'index')
+        "/app/download"(controller: 'app', action: 'download')
+        "/manifest.webmanifest"(controller: 'app', action: 'manifest')
+        "/robots.txt"(controller: 'app', action: 'robots')
+
         "/"(view: '/index')
         "500"(view: '/error')
 //        "404"(view: '/notFound')

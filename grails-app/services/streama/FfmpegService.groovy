@@ -367,4 +367,70 @@ class FfmpegService {
       throw e
     }
   }
+
+  /**
+   * Extracts a single JPEG frame directly from a local video file using FFmpeg.
+   * Returns null if FFmpeg is missing or extraction fails.
+   */
+  byte[] extractThumbnailBytes(String videoPath, Double seekFraction = 0.14d) {
+    if (!videoPath) return null
+    String ffmpegPath = getFfmpegPath()
+    if (!ffmpegPath) {
+      log.warn("FFmpeg not available, skipping thumbnail extraction for ${videoPath}")
+      return null
+    }
+
+    Double duration = getFileDuration(videoPath)
+    long seekSeconds = 1L
+    if (duration != null && duration > 0d) {
+      double clampedFrac = Math.min(Math.max(seekFraction ?: 0.14d, 0.02d), 0.85d)
+      seekSeconds = Math.max(1L, Math.round(duration * clampedFrac))
+      if (duration > 180d && seekFraction == null) {
+        seekSeconds = Math.min(seekSeconds, 90L)
+      }
+      if (seekSeconds >= duration.longValue()) {
+        seekSeconds = Math.max(0L, (duration / 2d).longValue())
+      }
+    }
+
+    java.io.File tempThumb = java.io.File.createTempFile("streama-thumb-", ".jpg")
+    try {
+      boolean ok = runFrameExtract(ffmpegPath, videoPath, seekSeconds, tempThumb)
+      if (!ok && seekSeconds > 0L) {
+        ok = runFrameExtract(ffmpegPath, videoPath, 0L, tempThumb)
+      }
+      if (ok && tempThumb.exists() && tempThumb.length() > 0L) {
+        return tempThumb.bytes
+      }
+    } catch (Exception e) {
+      log.warn("Thumbnail extraction failed for ${videoPath}: ${e.message}")
+    } finally {
+      if (tempThumb?.exists()) {
+        tempThumb.delete()
+      }
+    }
+    return null
+  }
+
+  private boolean runFrameExtract(String ffmpegPath, String videoPath, long seekSeconds, java.io.File outFile) {
+    def command = [
+      ffmpegPath,
+      '-y',
+      '-ss', seekSeconds.toString(),
+      '-i', videoPath,
+      '-frames:v', '1',
+      '-vf', 'scale=640:-2',
+      '-q:v', '3',
+      outFile.absolutePath
+    ]
+    def process = command.execute()
+    def stderr = new StringBuilder()
+    process.consumeProcessOutput(new StringBuilder(), stderr)
+    process.waitFor()
+    if (process.exitValue() != 0) {
+      log.warn("FFmpeg frame extract (${seekSeconds}s) exited ${process.exitValue()}: ${stderr}")
+      return false
+    }
+    return true
+  }
 }

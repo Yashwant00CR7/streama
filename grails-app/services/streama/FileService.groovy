@@ -14,74 +14,105 @@ class FileService {
   def allowedVideoFormats = ['.mp4', '.mkv', '.webm', '.ogg', '.m4v']
   def allowedSubtitleFormats = ['.srt', '.vtt']
 
+  private static final long MAX_STREAM_CHUNK_BYTES = 2L * 1024L * 1024L // 2 MB chunk window for responsive seeking & tunnel streaming
+
   def serveVideo(request, response, java.io.File rawFile, File file) {
-    def rangeHeader = request.getHeader("Range")
-    //bytes=391694320-
-
-
-    def fileLength = rawFile.length()
-    def contentLength = rawFile.length().toString()
-    def rangeEnd = fileLength.toLong()-1
-    def rangeStart
-
-    if(rangeHeader){
-      String[] range = rangeHeader.substring(6).split("-")
-      rangeStart = range[0].toLong()
-      if (range.length == 2)
-        rangeEnd = range[1].toLong()
-
-      contentLength = rangeEnd + 1 - rangeStart
+    long fileLength = rawFile.length()
+    if (fileLength <= 0L) {
+      response.setStatus(OK.value())
+      response.contentType = getContentTypeForFile(rawFile.name)
+      response.setHeader("Content-Length", "0")
+      return null
     }
+
+    String rangeHeader = request.getHeader("Range")
+    long rangeStart = 0L
+    long rangeEnd = Math.min(fileLength - 1L, MAX_STREAM_CHUNK_BYTES - 1L)
+    boolean hasRange = false
+
+    if (rangeHeader && rangeHeader.toLowerCase().startsWith("bytes=")) {
+      hasRange = true
+      String rangeSpec = rangeHeader.substring(6).split(",")[0].trim()
+      int dashIdx = rangeSpec.indexOf('-')
+      if (dashIdx >= 0) {
+        String startPart = rangeSpec.substring(0, dashIdx).trim()
+        String endPart = rangeSpec.substring(dashIdx + 1).trim()
+        if (!startPart && endPart) {
+          long suffixLen = endPart.toLong()
+          rangeStart = Math.max(0L, fileLength - suffixLen)
+          rangeEnd = fileLength - 1L
+        } else {
+          rangeStart = startPart ? startPart.toLong() : 0L
+          if (endPart) {
+            rangeEnd = Math.min(fileLength - 1L, endPart.toLong())
+          } else {
+            rangeEnd = Math.min(fileLength - 1L, rangeStart + MAX_STREAM_CHUNK_BYTES - 1L)
+          }
+        }
+      }
+    } else {
+      rangeEnd = fileLength - 1L
+    }
+
+    if (rangeStart < 0L || rangeStart >= fileLength || rangeEnd < rangeStart) {
+      response.setStatus(REQUESTED_RANGE_NOT_SATISFIABLE.value())
+      response.setHeader("Content-Range", "bytes */${fileLength}")
+      return null
+    }
+
+    long contentLength = (rangeEnd - rangeStart) + 1L
     String sha256Hex = file.sha256Hex ?: DigestUtils.sha256Hex(rawFile.absolutePath)
-    //add html5 video headers
-    response.addHeader("Accept-Ranges", "bytes")
-    response.addHeader("Connection", "Keep-Alive")
-    response.addHeader("Keep-Alive", "timeout=5, max=100")
-    response.addHeader("Content-Length", contentLength.toString())
-    response.addHeader("Last-Modified", (file.lastUpdated).format("EEE, dd MMM yyyy hh:MM:ss 'GMT'"))
-    response.addHeader("Cache-Control", 'public,max-age=3600,public')
-    response.addHeader("Etag", "\"${sha256Hex}\"")
+    def gmtFormat = new java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US)
+    gmtFormat.timeZone = TimeZone.getTimeZone("GMT")
+    Date modifiedDate = file.lastUpdated ?: new Date(rawFile.lastModified())
+
+    response.setHeader("Accept-Ranges", "bytes")
+    response.setHeader("Connection", "Keep-Alive")
+    response.setHeader("Keep-Alive", "timeout=5, max=100")
+    response.setHeader("Content-Length", contentLength.toString())
+    response.setHeader("Last-Modified", gmtFormat.format(modifiedDate))
+    response.setHeader("Cache-Control", 'public, max-age=3600')
+    response.setHeader("ETag", "\"${sha256Hex}\"")
     String contentType = getContentTypeForFile(rawFile.name)
-    response.addHeader("Content-Type", contentType)
+    response.contentType = contentType
 
-
-    if(rangeHeader){
-      response.addHeader("Content-Range", "bytes $rangeStart-$rangeEnd/$fileLength")
+    if (hasRange) {
+      response.setHeader("Content-Range", "bytes ${rangeStart}-${rangeEnd}/${fileLength}")
       response.setStatus(PARTIAL_CONTENT.value())
+    } else {
+      response.setStatus(OK.value())
     }
 
-
-    FileInputStream fis
-
-    //Read and write bytes of file incrementally into the outputstream
-    try{
-      fis = new FileInputStream(rawFile) //391694394
-    }catch(e){
+    java.io.RandomAccessFile raf
+    try {
+      raf = new java.io.RandomAccessFile(rawFile, "r")
+      raf.seek(rangeStart)
+    } catch (e) {
+      if (raf) try { raf.close() } catch (ignored) {}
       response.setStatus(PRECONDITION_FAILED.value())
       return [error: true, message: e.message]
     }
-    byte[] buffer = new byte[65536]  // 64KB buffer for high bitrate streams
 
-    if(rangeStart){
-      fis.skip(rangeStart)
-    }
-
-    try{
-      while (true){
-        int read = fis.read(buffer)
-        if (read == -1){
+    byte[] buffer = new byte[65536]
+    long remaining = contentLength
+    try {
+      def out = response.outputStream
+      while (remaining > 0L) {
+        int maxToRead = (int) Math.min((long) buffer.length, remaining)
+        int read = raf.read(buffer, 0, maxToRead)
+        if (read == -1) {
           break
         }
-        response.outputStream.write(buffer, 0, read)
+        out.write(buffer, 0, read)
+        remaining -= read
       }
-    }catch(Exception e){
-//      log.error('caught exception for video playback. ' + e.message)
-//      e.printStackTrace()
-//      e.getCause().printStackTrace()
-    }finally{
-//      response.outputStream.flush()
-      fis.close()
+      out.flush()
+    } catch (Exception ignored) {
+      // Client aborted range request (seek or tab close)
+    } finally {
+      try { raf.close() } catch (ignored) {}
     }
+    return null
   }
 
 
@@ -127,7 +158,7 @@ class FileService {
     return ResultHelper.generateOkResult()
   }
 
-  private String getContentTypeForFile(String fileName) {
+  String getContentTypeForFile(String fileName) {
     String ext = fileName?.toLowerCase()?.tokenize('.')?.last()
     switch (ext) {
       case 'mp4':

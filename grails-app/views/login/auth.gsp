@@ -6,7 +6,12 @@
 	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8"/>
 	<meta http-equiv="X-UA-Compatible" content="IE=edge"/>
 	<title>${Settings.findByName('title').value}</title>
-	<meta name="viewport" content="width=device-width, initial-scale=1"/>
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+	<meta name="robots" content="noindex, nofollow, noarchive"/>
+	<meta name="theme-color" content="#07101f"/>
+	<meta name="mobile-web-app-capable" content="yes"/>
+	<link rel="manifest" href="${request.contextPath}/manifest.webmanifest"/>
+	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 
 	<style type="text/css">
 	[ng\:cloak], [ng-cloak], [data-ng-cloak], [x-ng-cloak], .ng-cloak, .x-ng-cloak {
@@ -24,11 +29,11 @@
 	</script>
 </head>
 
-<body >
-  <g:cssBackgroundSetting selector=".login-page" setting="${Settings.findByName('loginBackground').value}"></g:cssBackgroundSetting>
-	<div class="page-container login-page">
-    <div id='login' ng-app="streama.auth" class="ng-cloak" ng-controller="authController">
+<body style="background:#07101f;color:#f8fafc;">
+	<div class="page-container login-page wp-login-page">
+    <div id='login' ng-app="streama.auth" class="ng-cloak wp-login-card" ng-controller="authController">
       <g:imgSetting class="auth-logo"  setting="${Settings.findByName('logo').value}" alt="${streama.Settings.findByName('title').value} Logo"></g:imgSetting>
+      <p class="wp-login-subtitle">Host sign in to upload &amp; manage movies.<br/>Direct Watch Party links play with zero login.</p>
 			<div class='inner'>
 
       <g:if test='${flash.message}'>
@@ -48,16 +53,17 @@
               <input type="password" name='password' class="form-control" placeholder="{{'LOGIN.PASSWORD' | translate}}">
             </div>
           </div>
-          <span>
+          <div class="wp-login-actions">
             <g:if test="${streama.Settings.findBySettingsKey('First Time Login Info')?.value == 'true'}">
-              {{'LOGIN.FIRST_TIME_HINT' | translate}}
+              <span class="wp-first-time-hint">{{'LOGIN.FIRST_TIME_HINT' | translate}}</span>
             </g:if>
             <input style="display: none;" type='checkbox' name='remember_me' id='remember_me' checked='checked'/>
 
-            <button class="btn btn-primary pull-right">{{'LOGIN.SUBMIT' | translate}} &nbsp; <i class="ion-chevron-right"></i></button></span>
+            <button class="btn btn-primary wp-login-submit">{{'LOGIN.SUBMIT' | translate}}</button>
+          </div>
         </form>
-        <div class="forgot-password-link" style="margin-top: 15px; text-align: center;">
-          <a href="${request.contextPath}/passwordReset/request" style="color: #aaa;">{{'LOGIN.FORGOT_PASSWORD' | translate}}</a>
+        <div class="forgot-password-link" style="margin-top: 16px; text-align: center;">
+          <a href="${request.contextPath}/app" style="color: #94a3b8; font-size: 13px;">Have a direct watch link? Open on Phone &rarr;</a>
         </div>
       </div>
     </div>

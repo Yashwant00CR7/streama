@@ -13,6 +13,10 @@ angular.module('streama').factory('httpInterceptor', function ($rootScope, $q, l
 			if(config.params.socketSessionId){
 				config.params.browserSocketUUID = $rootScope.browserSocketUUID;
 			}
+			config.headers = config.headers || {};
+			if (!/^https?:\/\//i.test(config.url) || config.url.indexOf(window.location.origin) === 0) {
+				config.headers['ngrok-skip-browser-warning'] = '1';
+			}
 			if (localStorageService.get('currentProfile')){
         config.headers.profileId = localStorageService.get('currentProfile').id || 0;
       }

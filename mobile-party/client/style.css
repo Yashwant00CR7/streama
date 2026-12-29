@@ -1,0 +1,56 @@
+:root {
+  color-scheme: dark;
+  --ink: #0d1517;
+  --raised: #1a2629;
+  --line: #2f3f43;
+  --text: #edf3ef;
+  --soft: #a9bab8;
+  --accent: #ff7a59;
+  font: 17px/1.45 system-ui, Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: var(--ink); color: var(--text); }
+.screen {
+  min-height: 100dvh; max-width: 30rem; margin: 0 auto; display: flex; flex-direction: column;
+  padding: max(2.5rem, env(safe-area-inset-top)) 1.5rem max(1.5rem, env(safe-area-inset-bottom));
+}
+.top { display: flex; align-items: center; gap: .75rem; margin-bottom: 2.5rem; }
+.top h1 { font-size: 1.25rem; margin: 0; }
+h1 { font-size: 2rem; line-height: 1.15; margin: 0 0 .75rem; text-wrap: balance; }
+#home .lead { font-size: 1.9rem; line-height: 1.2; color: var(--text); font-weight: 600; text-wrap: balance; }
+.lead { margin: 0; color: var(--soft); overflow-wrap: anywhere; }
+.foot { margin-top: auto; display: grid; gap: .75rem; padding-top: 2rem; }
+.note { margin: 0; color: var(--soft); min-height: 1.45em; }
+.note.bad { color: #ffb199; }
+#people-list { list-style: none; margin: 1.5rem 0 0; padding: 0; }
+#people-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+#people-list span { min-width: 0; overflow-wrap: anywhere; }
+#people-list .button { background: none; flex: none; }
+.lock { display: grid; gap: .75rem; }
+.lock label { font-weight: 600; }
+.lock input {
+  min-height: 3.25rem; padding: 0 1rem; border: 1px solid var(--line); border-radius: .9rem; min-width: 0;
+  background: var(--raised); color: var(--text); font: inherit; font-size: 1.2rem; letter-spacing: .06em;
+}
+.button {
+  display: flex; align-items: center; justify-content: center; min-height: 3.25rem; padding: 0 1.25rem;
+  border: 1px solid var(--line); border-radius: .9rem; background: var(--raised); color: var(--text);
+  font: inherit; font-weight: 600; cursor: pointer; touch-action: manipulation;
+}
+.button.primary { background: var(--accent); border-color: var(--accent); color: #23100a; }
+.button.quiet { background: none; border-color: transparent; color: var(--soft); }
+.button.small { min-height: 2.75rem; padding: 0 1rem; font-size: .9rem; background: #0008; border-color: #fff3; }
+.button:disabled { opacity: .5; }
+:focus-visible, .visually-hidden:focus-visible + .button { outline: 3px solid var(--text); outline-offset: 2px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+#player, #stage { height: 100dvh; }
+
+dialog { border: 1px solid var(--line); border-radius: 1.25rem; background: var(--raised); color: var(--text); max-width: min(24rem, calc(100vw - 2rem)); padding: 1.5rem; }
+dialog::backdrop { background: #000a; }
+dialog h2 { margin: 0 0 .5rem; font-size: 1.3rem; }
+dialog p { margin: 0 0 1.25rem; color: var(--soft); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.pair .button { padding: 0 .5rem; background: var(--ink); }
+.pair .primary { background: var(--accent); }

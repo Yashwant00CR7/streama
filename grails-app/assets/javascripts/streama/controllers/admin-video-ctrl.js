@@ -9,6 +9,7 @@ angular.module('streama').controller('adminVideoCtrl', [
     $scope.openVideoModal = openVideoModal;
     $scope.manageFiles = manageFiles;
 		$scope.delete = doDelete;
+    $scope.refreshThumbnail = refreshThumbnail;
     $scope.addSimilarMovieToStreama = addSimilarMovieToStreama;
 		$scope.addToCurrentNotification = addToCurrentNotification;
 
@@ -26,14 +27,40 @@ angular.module('streama').controller('adminVideoCtrl', [
     }
 
     function initUpload(){
-      uploadService.doUpload.bind(uploadService, $scope.uploadStatus, 'video/uploadFile.json?id=' + $stateParams.movieId, function (data) {
+      return uploadService.doUpload.bind(uploadService, $scope.uploadStatus, 'video/uploadFile.json?id=' + $stateParams.videoId, function (data) {
         $scope.uploadStatus.percentage = null;
 
         if(data.error) return
 
         $scope.video.files = $scope.video.files || [];
         $scope.video.files.push(data);
+        if (data.extension === '.srt' || data.extension === '.vtt') {
+          $scope.video.subtitles = $scope.video.subtitles || [];
+          $scope.video.subtitles.push(data);
+          alertify.success('Subtitle file added!');
+        } else {
+          $scope.video.hasFiles = true;
+          alertify.success('File uploaded!');
+        }
       }, function () {})
+    }
+
+    var thumbCycle = [0.28, 0.5, 0.72, 0.14];
+    var thumbIdx = 0;
+    function refreshThumbnail() {
+      $scope.thumbBusy = true;
+      var frac = thumbCycle[thumbIdx % thumbCycle.length];
+      thumbIdx++;
+      apiService.video.generateThumbnail($scope.video.id, frac).then(function (response) {
+        $scope.thumbBusy = false;
+        if (response.data) {
+          $scope.video.poster_image_src = response.data.poster_image_src;
+          alertify.success('Thumbnail extracted from video!');
+        }
+      }, function () {
+        $scope.thumbBusy = false;
+        alertify.error('Could not extract thumbnail.');
+      });
     }
 
     function addToCurrentNotification(){

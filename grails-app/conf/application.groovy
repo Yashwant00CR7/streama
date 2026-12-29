@@ -25,17 +25,24 @@ grails.plugin.springsecurity.successHandler.alwaysUseDefault = true
 
 grails.plugin.springsecurity.controllerAnnotations.staticRules = [
 
-  [pattern:'/',  access :['IS_AUTHENTICATED_REMEMBERED']],
-  [pattern:'/index',  access :['IS_AUTHENTICATED_REMEMBERED']],
-  [pattern:'/index.gsp',  access :['IS_AUTHENTICATED_REMEMBERED']],
+  [pattern:'/',  access :['permitAll']],
+  [pattern:'/index',  access :['permitAll']],
+  [pattern:'/index.gsp',  access :['permitAll']],
+  [pattern:'/watch',  access :['permitAll']],
+  [pattern:'/watch/**',  access :['permitAll']],
+  [pattern:'/app',  access :['permitAll']],
+  [pattern:'/app/**',  access :['permitAll']],
+  [pattern:'/manifest.webmanifest',  access :['permitAll']],
+  [pattern:'/robots.txt',  access :['permitAll']],
 
   [pattern:'/viewingStatus/**',  access :['IS_AUTHENTICATED_REMEMBERED']],
-  [pattern:'/file/transcodingStatus',  access :['IS_AUTHENTICATED_REMEMBERED']],
+  [pattern:'/file/transcodingStatus',  access :['permitAll']],
   [pattern:'/file/triggerTranscoding',  access :['IS_AUTHENTICATED_REMEMBERED']],
-  [pattern:'/stomp/**',  access :['IS_AUTHENTICATED_REMEMBERED']],
-  [pattern:'/websocket/**',  access :['IS_AUTHENTICATED_REMEMBERED']],
+  [pattern:'/stomp/**',  access :['permitAll']],
+  [pattern:'/websocket/**',  access :['permitAll']],
   [pattern:'/video/dash',  access :['IS_AUTHENTICATED_REMEMBERED']],
-  [pattern:'/video/show',  access :['IS_AUTHENTICATED_REMEMBERED']],
+  [pattern:'/video/show',  access :['permitAll']],
+  [pattern:'/video/show/**',  access :['permitAll']],
   [pattern:'/tvShow/show',  access :['IS_AUTHENTICATED_REMEMBERED']],
   [pattern:'/movie/show',  access :['IS_AUTHENTICATED_REMEMBERED']],
   [pattern:'/genericVideo/show',  access :['IS_AUTHENTICATED_REMEMBERED']],
@@ -49,8 +56,8 @@ grails.plugin.springsecurity.controllerAnnotations.staticRules = [
   [pattern:'/player/**',  access :['IS_AUTHENTICATED_REMEMBERED']],
   [pattern:'/tag.json',  access :['IS_AUTHENTICATED_REMEMBERED']],
   [pattern:'/tag/index',  access :['IS_AUTHENTICATED_REMEMBERED']],
-  // Open to every user, but only admins get all settings, see SettingsService.listVisibleTo
-  [pattern:'/settings/index',  access :['IS_AUTHENTICATED_REMEMBERED']],
+  // Open to every user, but only admins/managers see extra settings, see SettingsService.listVisibleTo
+  [pattern:'/settings/index',  access :['permitAll']],
   [pattern:'/report/save',  access :['IS_AUTHENTICATED_REMEMBERED']],
   [pattern:'/video/markCompleted',  access :['IS_AUTHENTICATED_REMEMBERED']],
   [pattern:'/video/markAsUnviewed',  access :['IS_AUTHENTICATED_REMEMBERED']],
@@ -59,7 +66,7 @@ grails.plugin.springsecurity.controllerAnnotations.staticRules = [
   [pattern:'/subtitles/download',  access :['IS_AUTHENTICATED_REMEMBERED']],
   [pattern:'/subtitles/save',  access :['IS_AUTHENTICATED_REMEMBERED']],
   [pattern:'/subtitles/setDefault',  access :['IS_AUTHENTICATED_REMEMBERED']],
-  [pattern:'/subtitles/getVideoSubtitles',  access :['IS_AUTHENTICATED_REMEMBERED']],
+  [pattern:'/subtitles/getVideoSubtitles',  access :['permitAll']],
 
   [pattern:'/genericVideo/**',  access :['ROLE_CONTENT_MANAGER']],
   [pattern:'/genre/**',  access :['ROLE_CONTENT_MANAGER']],
@@ -84,6 +91,7 @@ grails.plugin.springsecurity.controllerAnnotations.staticRules = [
   [pattern:'/dbconsole/**', access :['ROLE_ADMIN']],
 
   [pattern:'/file/serve',  access :['permitAll']],
+  [pattern:'/file/serve/**',  access :['permitAll']],
   [pattern:'/user/current',  access :['permitAll']],
   [pattern:'/invite/**',  access :['permitAll']],
   [pattern:'/passwordReset/**',  access :['permitAll']],

@@ -113,7 +113,13 @@ angular.module('streama').controller('modalFileCtrl', [
     }
 
     function loadNextEpisodeModal() {
+      if (!episodes || !episodes.length || !$scope.video || $scope.video.season_number === undefined) {
+        return;
+      }
       var currentSeason = _.filter(episodes, {'season_number': $scope.video.season_number});
+      if (!currentSeason.length) {
+        return;
+      }
       var lastEpisodeId = currentSeason[currentSeason.length - 1].id;
       var nextEpisodeId = $scope.video.id + 1;
       var nextEpisode = _.find(episodes, {id: nextEpisodeId});

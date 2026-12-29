@@ -12,6 +12,9 @@ angular.module('streama')
 	$rootScope.changeDashType = changeDashType;
 	$rootScope.isDashType = isDashType;
 	$rootScope.loginUser = loginUser;
+	$rootScope.startWatchParty = startWatchParty;
+	$rootScope.buildWatchUrl = buildWatchUrl;
+	$rootScope.copyWatchLink = copyWatchLink;
 
 
 	$rootScope.$on('streama.profiles.onChange', loadAndInitProfiles);
@@ -20,16 +23,27 @@ angular.module('streama')
 	init();
 
 	function init() {
-		apiService.currentUser().then(onCurrentUserLoaded);
-		loadAndInitProfiles();
+		apiService.currentUser().then(onCurrentUserLoaded, function () {
+			$rootScope.currentUser = null;
+			apiService.settings.list().then(function (response) {
+				$rootScope.settings = response.data;
+			});
+		});
 	}
 
-	function onCurrentUserLoaded(data) {
+	function onCurrentUserLoaded(response) {
+		var data = response && response.data ? response.data : null;
 		userService.setCurrentUser(data);
+		if (data && data.username) {
+			loadAndInitProfiles();
+		}
 
 		apiService.settings.list().then(function (response) {
 			$rootScope.settings = response.data;
-			$rootScope.isDownloadButtonVisible = getSetting('player_showDownloadButton').parsedValue && ($rootScope.currentUser.isTrustedUser || getSetting('player_downloadForAllUsers').parsedValue);
+			var dlSetting = getSetting('player_showDownloadButton');
+			var dlAllSetting = getSetting('player_downloadForAllUsers');
+			$rootScope.isDownloadButtonVisible = !!(dlSetting && dlSetting.parsedValue &&
+				(($rootScope.currentUser && $rootScope.currentUser.isTrustedUser) || (dlAllSetting && dlAllSetting.parsedValue)));
 		});
 	}
 
@@ -77,6 +91,76 @@ angular.module('streama')
 		$window.location.assign('/login/login');
 	}
 
+	function startWatchParty(videoId) {
+		apiService.websocket.createSession(videoId).then(function (resp) {
+			var sessionId = resp && resp.data && resp.data.sessionId;
+			if (!sessionId) {
+				alertify.error('Could not start Watch Party link.');
+				return;
+			}
+			$state.go('player', { videoId: videoId, sessionId: sessionId });
+		}, function () {
+			alertify.error('Could not start Watch Party link.');
+		});
+	}
+
+	function buildWatchUrl(videoId, sessionId) {
+		var base = window.location.origin + (window.contextPath || '');
+		var url = base + '/watch/' + videoId;
+		if (sessionId) {
+			url += '?sessionId=' + encodeURIComponent(sessionId);
+		}
+		return url;
+	}
+
+	function fallbackCopyText(text) {
+		var input = document.createElement('input');
+		input.value = text;
+		input.style.position = 'fixed';
+		input.style.opacity = '0';
+		document.body.appendChild(input);
+		input.focus();
+		input.select();
+		var copied = false;
+		try {
+			copied = document.execCommand('copy');
+		} catch (e) {
+			copied = false;
+		}
+		document.body.removeChild(input);
+		return copied;
+	}
+
+	function copyWatchLink(videoId) {
+		return apiService.websocket.createSession(videoId).then(function (resp) {
+			var sessionId = resp && resp.data && resp.data.sessionId;
+			if (!sessionId) {
+				alertify.error('Could not generate Watch Party link.');
+				return null;
+			}
+			var url = buildWatchUrl(videoId, sessionId);
+			if (navigator.clipboard && navigator.clipboard.writeText) {
+				navigator.clipboard.writeText(url).then(function () {
+					alertify.success('Watch Party link copied (auto-deletes in 10m if unused)');
+				}, function () {
+					if (fallbackCopyText(url)) {
+						alertify.success('Watch Party link copied (auto-deletes in 10m if unused)');
+					} else {
+						alertify.alert('Copy this direct link (auto-deletes in 10m if unused):', url);
+					}
+				});
+			} else if (fallbackCopyText(url)) {
+				alertify.success('Watch Party link copied (auto-deletes in 10m if unused)');
+			} else {
+				alertify.alert('Copy this direct link (auto-deletes in 10m if unused):', url);
+			}
+			return sessionId;
+		}, function () {
+			alertify.error('Could not generate Watch Party link.');
+			return null;
+		});
+	}
+
 	function onStateChangeSuccess(e, toState) {
 		$rootScope.toggleGenreMenu(true);
 		if(toState.name == "player"){
@@ -89,11 +173,12 @@ angular.module('streama')
     profileService.getUserProfiles().then(
       function(data) {
         var savedProfile = profileService.getCurrentProfile();
-        if(!savedProfile){
-          $state.go('sub-profiles');
-        }
         $rootScope.usersProfiles = data.data;
-        $rootScope.currentProfile = savedProfile || $rootScope.usersProfiles[0];
+        if(!savedProfile && $rootScope.usersProfiles && $rootScope.usersProfiles.length){
+          savedProfile = $rootScope.usersProfiles[0];
+          localStorageService.set('currentProfile', savedProfile);
+        }
+        $rootScope.currentProfile = savedProfile;
         $translate.use(_.get($rootScope, 'currentProfile.profileLanguage') || _.get($rootScope, 'currentUser.language') || 'en')
       });
     $rootScope.setCurrentSubProfile = profileService.setCurrentProfile;

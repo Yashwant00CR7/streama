@@ -1,0 +1,16 @@
+{
+  "name": "streama-mobile-party",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test test/fetcher.test.js",
+    "test:e2e": "node --test test/streaming.test.js",
+    "test:long": "node test/long.js"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "wrangler": "^4.177.0"
+  }
+}

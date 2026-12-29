@@ -21,13 +21,16 @@ angular.module('streama').config(function ($stateProvider) {
 			templateUrl: '/streama/player.htm',
 			controller: 'playerCtrl',
 			resolve: {
-				currentUser: resolveCurrentUser
+				currentUser: resolveOptionalUser
 			}
 		})
 		.state('sub-profiles', {
 			url: '/sub-profiles',
 			templateUrl: '/streama/sub-profiles.htm',
-			controller: 'subProfilesCtrl'
+			controller: 'subProfilesCtrl',
+			resolve: {
+				currentUser: resolveCurrentUser
+			}
 		})
 
 		.state('userSettings', {
@@ -42,7 +45,10 @@ angular.module('streama').config(function ($stateProvider) {
 		.state('help', {
 			url: '/help',
 			templateUrl: '/streama/help.htm',
-			controller: 'helpCtrl'
+			controller: 'helpCtrl',
+			resolve: {
+				currentUser: resolveCurrentUser
+			}
 		})
 
 
@@ -166,51 +172,71 @@ angular.module('streama').config(function ($stateProvider) {
 		});
 
 
-	function resolveCurrentUser(apiService, $rootScope) {
+	function resolveOptionalUser(apiService, $rootScope) {
 		return apiService.currentUser().then(function (response) {
-			var data = response.data;
-			if(!data){
-				location.href = '/login/auth'
-			}
-
-			if (data) {
-				$rootScope.currentUser = data;
-				return data;
-			}
-		}, function (err, status) {
-      if(status === 401){
-        location.href = '/login/auth?sessionExpired=true'
-      }
-    });
+			var raw = response && response.data;
+			var data = (raw && raw.username) ? raw : null;
+			$rootScope.currentUser = data;
+			return data;
+		}, function () {
+			$rootScope.currentUser = null;
+			return null;
+		});
 	}
 
-	function checkPermissionAdmin(apiService, $rootScope, $state) {
+	function resolveCurrentUser(apiService, $rootScope, $q) {
 		return apiService.currentUser().then(function (response) {
-			var data = response.data;
-			if(!data){
-				location.href = '/login/auth'
+			var data = response && response.data;
+			if (!data || !data.username) {
+				location.href = '/login/auth';
+				return $q.reject('unauthorized');
+			}
+			$rootScope.currentUser = data;
+			return data;
+		}, function (response) {
+			var expired = response && response.status === 401;
+			location.href = expired ? '/login/auth' : '/login/auth?sessionExpired=true';
+			return $q.reject(response);
+		});
+	}
+
+	function checkPermissionAdmin(apiService, $rootScope, $state, $q) {
+		return apiService.currentUser().then(function (response) {
+			var data = response && response.data;
+			if (!data || !data.username) {
+				location.href = '/login/auth';
+				return $q.reject('unauthorized');
 			}
 			if (data.isAdmin) {
 				$rootScope.currentUser = data;
 				return data;
 			} else {
 				$state.go('dash');
+				return $q.reject('forbidden');
 			}
+		}, function (response) {
+			location.href = '/login/auth';
+			return $q.reject(response);
 		});
 	}
 
-	function checkPermission(apiService, $rootScope, $state) {
+	function checkPermission(apiService, $rootScope, $state, $q) {
 		return apiService.currentUser().then(function (response) {
-			var data = response.data;
-			if(!data){
-				location.href = '/login/auth'
+			var data = response && response.data;
+			if (!data || !data.username) {
+				location.href = '/login/auth';
+				return $q.reject('unauthorized');
 			}
-			if (data && data.authorities.length) {
+			if (data.authorities && data.authorities.length) {
 				$rootScope.currentUser = data;
 				return data;
 			} else {
 				$state.go('dash');
+				return $q.reject('forbidden');
 			}
+		}, function (response) {
+			location.href = '/login/auth';
+			return $q.reject(response);
 		});
 	}
 

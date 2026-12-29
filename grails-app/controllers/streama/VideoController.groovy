@@ -21,6 +21,7 @@ class VideoController {
   def videoService
   def userActivityService
   def transcodingService
+  def watchPartySessionService
 
 
   def index() {
@@ -95,7 +96,20 @@ class VideoController {
   }
 
   def show(Video videoInstance) {
-    userActivityService.createActivityEntry(request, 'video', videoInstance)
+    if (!videoInstance || videoInstance.deleted) {
+      render status: NOT_FOUND
+      return
+    }
+
+    if (!springSecurityService?.isLoggedIn() &&
+        !watchPartySessionService?.isAuthorizedGuestForVideo(request, videoInstance.id)) {
+      render status: UNAUTHORIZED
+      return
+    }
+
+    if (springSecurityService.isLoggedIn()) {
+      userActivityService.createActivityEntry(request, 'video', videoInstance)
+    }
 
     JSON.use('player') {
       render(videoInstance as JSON)
@@ -132,6 +146,7 @@ class VideoController {
       // Probe audio codec if this is a video file
       if (fileService.allowedVideoFormats.contains(file.extension)) {
         videoService.probeFileAudioCodec(file)
+        videoService.generatePosterThumbnail(videoInstance, file, false)
       }
 
       respond file
@@ -264,6 +279,106 @@ class VideoController {
     viewingStatus.completed = true
     viewingStatus.save flush:true
     respond viewingStatus, [status: OK]
+  }
+
+  /**
+   * 1-step direct native video upload: saves video file, creates GenericVideo titled from
+   * filename (or custom title), probes audio codec, and extracts FFmpeg poster thumbnail.
+   */
+  @Transactional
+  def uploadDirect() {
+    def file = uploadService.upload(request)
+    if (file == null) {
+      render status: UNSUPPORTED_MEDIA_TYPE
+      return
+    }
+
+    String customTitle = params.title?.toString()?.trim()
+    String title = customTitle ?: videoService.deriveTitleFromFilename(file.originalFilename)
+
+    GenericVideo videoInstance = new GenericVideo(title: title)
+    videoInstance.save(flush: true, failOnError: true)
+
+    file.isDefault = videoService.haveSetByDefault(videoInstance, file)
+    videoInstance.addToFiles(file)
+    videoInstance.save(flush: true, failOnError: true)
+
+    if (fileService.allowedVideoFormats.contains(file.extension?.toLowerCase())) {
+      videoService.probeFileAudioCodec(file)
+      videoService.generatePosterThumbnail(videoInstance, file, true)
+    }
+
+    JSON.use('admin') {
+      respond videoInstance, [status: CREATED]
+    }
+  }
+
+  /**
+   * 1-step direct local file host: creates GenericVideo from a file inside Local Video Files
+   * directory, attaches it, probes audio codec, and extracts FFmpeg poster thumbnail.
+   */
+  @Transactional
+  def addLocalDirect() {
+    def body = request.JSON instanceof Map ? request.JSON : [:]
+    String localFilePath = (params.localFile ?: body.localFile)?.toString()
+    String customTitle = (params.title ?: body.title)?.toString()?.trim()
+
+    if (!uploadService.localPath || !localFilePath || !PathHelper.isInside(localFilePath, [uploadService.localPath])) {
+      response.setStatus(NOT_ACCEPTABLE.value())
+      respond([error: true, message: 'Invalid or unconfigured local video file path.'])
+      return
+    }
+
+    java.io.File rawLocal = new java.io.File(localFilePath)
+    if (!rawLocal.exists() || rawLocal.isDirectory()) {
+      response.setStatus(NOT_ACCEPTABLE.value())
+      respond([error: true, message: 'Selected local path is not a readable video file.'])
+      return
+    }
+
+    String title = customTitle ?: videoService.deriveTitleFromFilename(rawLocal.name)
+    GenericVideo videoInstance = new GenericVideo(title: title)
+    videoInstance.save(flush: true, failOnError: true)
+
+    def result = videoService.addLocalFile(videoInstance, [localFile: localFilePath])
+    if (result instanceof Map && result.error) {
+      videoInstance.delete(flush: true)
+      response.setStatus(result.statusCode ?: NOT_ACCEPTABLE.value())
+      respond result
+      return
+    }
+
+    videoInstance.refresh()
+    JSON.use('admin') {
+      respond videoInstance, [status: CREATED]
+    }
+  }
+
+  /**
+   * Generates (or refreshes) the poster thumbnail directly from the video's frame via FFmpeg.
+   */
+  @Transactional
+  def generateThumbnail() {
+    def body = request.JSON instanceof Map ? request.JSON : [:]
+    Long videoId = params.long('id') ?: (body.id != null ? body.id.toString().toLong() : null)
+    Video videoInstance = videoId ? Video.get(videoId) : null
+
+    if (!videoInstance || videoInstance.deleted) {
+      render status: NOT_FOUND
+      return
+    }
+
+    Double seekFraction = params.double('seekFraction') ?: (body.seekFraction != null ? body.seekFraction.toString().toDouble() : null)
+    File poster = videoService.generatePosterThumbnail(videoInstance, null, true, seekFraction)
+    if (!poster) {
+      response.setStatus(UNPROCESSABLE_ENTITY.value())
+      respond([error: true, message: 'Could not extract thumbnail frame from video file.'])
+      return
+    }
+
+    JSON.use('admin') {
+      respond videoInstance, [status: OK]
+    }
   }
 
 }

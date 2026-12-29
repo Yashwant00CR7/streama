@@ -1,0 +1,9 @@
+{
+  "name": "Streama",
+  "short_name": "Streama",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0d1517",
+  "theme_color": "#0d1517",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

@@ -1,41 +1,145 @@
-<button class="btn btn-primary pull-right btn-lg" ng-click="openGenericVideoModal()">Create generic video</button>
+<div class="wp-admin-videos">
+  <div class="wp-dash-header">
+    <div>
+      <h1>Host Movies <span class="counter text-muted text-xs" ng-if="videos.length">({{videos.length}})</span></h1>
+      <p class="wp-subhint">Drop or pick any video file directly — title &amp; frame thumbnail are extracted automatically.</p>
+    </div>
 
-<h1>
-  Other Videos <span class="text-muted text-xs">({{videos.length}} items)</span>
-  <video-sort-order-dropdown ng-model="currentSort" dropdown-type="'movie'"/>
-</h1>
-
-<div class="row">
-  <div class="col-md-5">
-    <input placeholder="Search Videos..." type="text" ng-model="search" class="form-control input-sm" />
+    <div class="wp-dash-controls">
+      <input placeholder="Search movies..." type="text" ng-model="search" class="form-control input-sm wp-search-box" />
+      <button type="button" class="wp-nav-pill" ng-click="toggleLocalBrowser()">
+        <i class="ion-folder"></i> Movies Folder
+      </button>
+      <button type="button" class="wp-nav-pill" ng-click="openGenericVideoModal()">
+        + Manual Entry
+      </button>
+    </div>
   </div>
-</div>
 
-<div class="spinner big" ng-show="loading">
-  <div class="bounce1"></div>
-  <div class="bounce2"></div>
-  <div class="bounce3"></div>
-</div>
-
-<div ng-show="videos.length">
-  <hr/>
-
-  <div class="media-list-item media-poster-item" ng-class="{'no-files': !video.hasFiles}"
-       ng-repeat="video in videos | filter:search | orderBy:(currentSort.order == 'DESC' ? '-' : '' + currentSort.sort)"
-       ui-sref="admin.video({videoId: video.id})">
-    <div class="media-item" >
-      <img ng-show="video.poster_image_src" ng-src="{{video.poster_image_src}}">
-
-
-      <div class="play-text">
-        <h4>{{::video.title}}</h4>
-        <p>{{::video.release_date.substring(0,4)}}</p>
-        <span class="label label-danger" ng-show="!video.hasFiles"><i class="ion-alert-circled"></i> No Video File yet!</span>
+  <!-- 1-Step Native Device Dropzone & Video Picker -->
+  <div class="wp-direct-host-zone"
+       ng-model="directFile"
+       ngf-drop
+       ngf-select
+       ngf-drag-over-class="dragover-upload"
+       ngf-change="uploadDirect($files)"
+       accept="video/*">
+    <div class="wp-drop-main">
+      <div class="wp-drop-icon">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="17 8 12 3 7 8"></polyline>
+          <line x1="12" y1="3" x2="12" y2="15"></line>
+        </svg>
       </div>
+      <div class="wp-drop-copy">
+        <strong>Drop a movie file here, or tap to choose from device</strong>
+        <span>MP4 · MKV · WebM · Auto-extracts thumbnail frame from video</span>
+      </div>
+      <span class="wp-nav-pill primary" ng-if="!uploadStatus.percentage">Select Video</span>
+      <span class="wp-nav-pill primary" ng-if="uploadStatus.percentage">
+        {{uploadStatus.percentage >= 100 ? 'Extracting Thumbnail...' : 'Uploading ' + uploadStatus.percentage + '%'}}
+      </span>
+    </div>
 
-      <i class="warning-icon ion-alert-circled" ng-show="!video.hasFiles"></i>
+    <div class="wp-drop-title-row" ng-click="$event.stopPropagation()">
+      <input type="text"
+             class="form-control input-sm wp-title-override"
+             ng-model="directTitle"
+             placeholder="Optional custom title (otherwise taken from filename)" />
+    </div>
+
+    <div class="wp-upload-bar" ng-if="uploadStatus.percentage">
+      <div class="wp-upload-fill" ng-style="{width: uploadStatus.percentage + '%'}"></div>
+    </div>
+  </div>
+
+  <!-- 1-Click Local Movies Folder Importer (zero upload time!) -->
+  <div class="wp-local-browser" ng-if="localBrowserOpen">
+    <div class="wp-local-header">
+      <div class="wp-local-crumb">
+        <strong>Local Movies Folder</strong>
+        <span class="text-muted">/ {{localDir.join(' / ') || 'root'}}</span>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="wp-nav-pill" ng-if="localDir.length" ng-click="backLocalDirectory()">Up</button>
+        <button type="button" class="wp-nav-pill" ng-click="toggleLocalBrowser()">Close</button>
+      </div>
+    </div>
+
+    <div class="wp-local-loading" ng-if="localFilesLoading">Scanning local folder...</div>
+
+    <div class="wp-local-list" ng-if="!localFilesLoading">
+      <div class="wp-local-row" ng-repeat="item in localFiles">
+        <span class="wp-local-name" ng-click="item.directory ? openLocalDirectory(item) : addLocalDirect(item)">
+          <i ng-class="item.directory ? 'ion-folder' : 'ion-film-marker'"></i>
+          {{item.name}}
+        </span>
+        <button type="button"
+                class="wp-nav-pill"
+                ng-if="item.directory"
+                ng-click="openLocalDirectory(item)">Open</button>
+        <button type="button"
+                class="wp-nav-pill primary"
+                ng-if="!item.directory && isVideoFilename(item.name)"
+                ng-disabled="addingLocalPath === item.path"
+                ng-click="addLocalDirect(item)">
+          {{addingLocalPath === item.path ? 'Adding...' : '+ Host & Thumb'}}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="spinner big" ng-show="loading">
+    <div class="bounce1"></div>
+    <div class="bounce2"></div>
+    <div class="bounce3"></div>
+  </div>
+
+  <div ng-show="videos.length">
+    <hr/>
+    <div class="media-list">
+      <div class="media-list-item media-poster-item"
+           ng-class="{'no-files': !video.hasFiles}"
+           ng-repeat="video in videos | filter:search"
+           ui-sref="admin.video({videoId: video.id})">
+        <div class="media-item wp-cinema-card">
+          <img ng-if="video.poster_image_src" ng-src="{{video.poster_image_src}}" alt="{{video.title}}"/>
+
+          <div class="wp-card-fallback-art" ng-if="!video.poster_image_src">
+            <div class="wp-card-fallback-glow"></div>
+            <svg class="wp-card-fallback-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+            <span class="wp-card-fallback-title" ng-bind="video.title"></span>
+          </div>
+
+          <div class="play-text wp-card-footer">
+            <h4 class="wp-card-title">{{video.title}}</h4>
+            <div class="wp-card-actions" ng-if="video.hasFiles">
+              <button type="button" class="wp-card-party-btn" ng-click="$root.startWatchParty(video.id); $event.stopPropagation();">
+                Watch Party
+              </button>
+              <button type="button" class="wp-card-link-btn" ng-click="$root.copyWatchLink(video.id); $event.stopPropagation();" title="Copy Direct Link (No Login)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                  <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                </svg>
+              </button>
+              <button type="button" class="wp-card-link-btn" ng-click="refreshThumbnail(video, $event)" title="Grab Fresh Video Thumbnail Frame">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                  <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                  <polyline points="21 15 16 10 5 21"></polyline>
+                </svg>
+              </button>
+            </div>
+            <span class="label label-danger" ng-show="!video.hasFiles"><i class="ion-alert-circled"></i> No Video File yet!</span>
+          </div>
+
+          <i class="warning-icon ion-alert-circled" ng-show="!video.hasFiles"></i>
+        </div>
+      </div>
     </div>
   </div>
 </div>
-
-

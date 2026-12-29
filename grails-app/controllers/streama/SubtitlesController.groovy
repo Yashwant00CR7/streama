@@ -11,6 +11,8 @@ class SubtitlesController {
   static responseFormats = ['json', 'xml']
 
   def opensubtitlesService
+  def springSecurityService
+  def watchPartySessionService
 
   def index() {}
 
@@ -85,6 +87,12 @@ class SubtitlesController {
 
   def getVideoSubtitles() {
     def videoId = params.videoId
+    Long parsedVideoId = params.long('videoId')
+    if (!springSecurityService?.isLoggedIn() &&
+        !watchPartySessionService?.isAuthorizedGuestForVideo(request, parsedVideoId)) {
+      render status: UNAUTHORIZED
+      return
+    }
     def subtitles = opensubtitlesService.getVideoSubtitles(videoId)
     if (subtitles == null || subtitles.isEmpty()) {
       render status: NO_CONTENT

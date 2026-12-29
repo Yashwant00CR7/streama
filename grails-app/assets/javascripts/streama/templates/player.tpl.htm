@@ -1,6 +1,21 @@
 <div class="player-wrapper">
+  <div class="fs-expired-screen" ng-if="sessionExpired">
+    <div class="fs-expired-card">
+      <div class="fs-expired-icon">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <polyline points="12 6 12 12 16 14"></polyline>
+        </svg>
+      </div>
+      <h2>{{sessionExpiredTitle || 'Watch Party Link Expired'}}</h2>
+      <p>{{sessionExpiredMessage}}</p>
+      <button type="button" class="fs-expired-btn" ng-click="goToLibrary()">
+        {{$root.currentUser ? 'Back to Library' : 'Host Login'}}
+      </button>
+    </div>
+  </div>
   <streama-video-player
     options="videoOptions"
-    ng-if="videoOptions.videoSrc">
+    ng-if="!sessionExpired && videoOptions.videoSrc">
   </streama-video-player>
 </div>

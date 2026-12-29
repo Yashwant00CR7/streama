@@ -23,8 +23,25 @@
         <div class="col-md-11">
           <h1>
             {{video.title}} &nbsp;
-            <a ng-show="video.files.length" class="ion-android-arrow-dropright-circle" ui-sref="player({videoId: video.id})"></a>
+            <a ng-show="video.files.length" class="ion-android-arrow-dropright-circle" ui-sref="player({videoId: video.id})" title="Play"></a>
           </h1>
+          <div ng-show="video.files.length" style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 6px;">
+            <button type="button" class="wp-nav-pill primary" ng-click="$root.startWatchParty(video.id)">
+              Watch Party
+            </button>
+            <button type="button" class="wp-nav-pill" ng-click="$root.copyWatchLink(video.id)">
+              Copy Direct Link (No Login)
+            </button>
+            <button type="button" class="wp-nav-pill" ng-click="refreshThumbnail()" ng-disabled="thumbBusy">
+              {{thumbBusy ? 'Extracting Frame...' : 'Extract Video Thumbnail'}}
+            </button>
+            <button type="button" class="wp-nav-pill" ngf-select ngf-change="upload($files)" accept=".srt,.vtt">
+              + Upload Subtitle (.srt/.vtt)
+            </button>
+          </div>
+          <div ng-if="video.subtitles.length" style="margin-top:8px;font-size:12.5px;color:#94a3b8;">
+            Subtitles attached: <span ng-repeat="sub in video.subtitles">{{sub.subtitleLabel || sub.originalFilename}}<span ng-if="!$last">, </span></span>
+          </div>
           <span class="label label-danger" ng-click="manageFiles(video)" ng-show="!video.files.length"><i class="ion-alert-circled"></i> No Video File yet!</span>
         </div>
 

@@ -1,12 +1,13 @@
 'use strict';
 
 angular.module('streama').factory('playerService',
-  function ($stateParams, $sce, $state, $rootScope, socketService, apiService, $interval, $filter, contextPath, $uibModal) {
+  function ($stateParams, $sce, $state, $rootScope, socketService, apiService, $interval, $filter, contextPath, $uibModal, watchPartyService) {
 
     var videoData = null;
     var videoOptions;
     var defaultVideoOptions = {
       customStartingTime: 0,
+      videoId: null,
       rememberVolumeSetting: true,
       videoMetaTitle: '',
       videoMetaSubtitle: '',
@@ -15,6 +16,7 @@ angular.module('streama').factory('playerService',
       videoType: '',
       videoTrack: '',
       subtitleSize: 'md',
+      subtitleDelay: 0,
       videoOverlayEnabled: true,
       showEpisodeBrowser: false,
       showNextButton: false,
@@ -47,6 +49,7 @@ angular.module('streama').factory('playerService',
       setVideoOptions: function (video, settings) {
         videoOptions = angular.copy(defaultVideoOptions);
         videoData = video;
+        videoOptions.videoId = video.id;
         videoOptions.videoSrc = $sce.trustAsResourceUrl(video.defaultVideoFile.src || video.defaultVideoFile.externalLink);
         videoOptions.originalFilename = video.defaultVideoFile.originalFilename;
         videoOptions.videoType = video.defaultVideoFile.contentType;
@@ -119,6 +122,9 @@ angular.module('streama').factory('playerService',
         console.log('%c onVideoPlay', 'color: deeppink; font-weight: bold; text-shadow: 0 0 5px deeppink;');
 
         that.viewingStatusSaveInterval = $interval(function() {
+          if (!$rootScope.currentUser) {
+            return;
+          }
           var params = {videoId: videoData.id, currentTime: videoElement.currentTime, runtime: videoElement.duration};
 
           if(params.runtime && params.videoId){
@@ -128,8 +134,7 @@ angular.module('streama').factory('playerService',
 
 
         if($stateParams.sessionId && !socketData){
-          console.log('%c send socket event PLAY', 'color: deeppink; font-weight: bold; text-shadow: 0 0 5px deeppink;');
-          apiService.websocket.triggerPlayerAction({socketSessionId: $stateParams.sessionId, playerAction: 'play', currentPlayerTime: videoElement.currentTime});
+          watchPartyService.sendPlay(videoElement.currentTime);
         }
       },
 
@@ -139,22 +144,24 @@ angular.module('streama').factory('playerService',
         $interval.cancel(that.viewingStatusSaveInterval);
 
         if($stateParams.sessionId && socketData){
-          if(videoElement.currentTime+1.5 > socketData.currentPlayerTime || videoElement.currentTime-1.5 < socketData.currentPlayerTime){
+          if(Math.abs(videoElement.currentTime - socketData.currentPlayerTime) > 1.5){
             videoElement.currentTime = socketData.currentPlayerTime;
           }
         }
 
 
         if($stateParams.sessionId && !socketData){
-          console.log('%c send socket event PAUSE', 'color: deeppink; font-weight: bold; text-shadow: 0 0 5px deeppink;');
-          apiService.websocket.triggerPlayerAction({socketSessionId: $stateParams.sessionId, playerAction: 'pause', currentPlayerTime: videoElement.currentTime});
+          watchPartyService.sendPause(videoElement.currentTime);
         }
       },
 
       onVideoClose: function () {
         console.log('%c onVideoClose', 'color: deeppink; font-weight: bold; text-shadow: 0 0 5px deeppink;');
-        var that = this;
-        $state.go('dash', {});
+        if ($rootScope.currentUser) {
+          $state.go('dash', {});
+        } else {
+          window.location.href = '/login/auth';
+        }
       },
 
 
@@ -209,22 +216,26 @@ angular.module('streama').factory('playerService',
       // },
 
       onVideoTimeChange: function (slider, duration) {
-        var params = {videoId: videoData.id, currentTime: slider.value, runtime: duration};
-        apiService.viewingStatus.save(params);
+        if ($rootScope.currentUser && slider && typeof slider.value === 'number') {
+          var params = {videoId: videoData.id, currentTime: slider.value, runtime: duration};
+          apiService.viewingStatus.save(params);
+        }
 
-
-        if($stateParams.sessionId){
-          apiService.websocket.triggerPlayerAction({socketSessionId: $stateParams.sessionId, playerAction: 'timeChange', currentPlayerTime: slider.value});
+        var seekTime = (slider && typeof slider.value === 'number') ? slider.value : slider;
+        if($stateParams.sessionId && typeof seekTime === 'number'){
+          watchPartyService.sendSeek(seekTime);
         }
       },
 
       onSocketSessionCreate: function () {
-        alertify.set({ buttonReverse: true, labels: {ok: "OK", cancel : "Cancel"}});
-        alertify.confirm($filter('translate')('MESSAGES.SHARE_SOCKET'), function (confirmed) {
-          if(confirmed){
-            $stateParams.sessionId = socketService.getUUID();
-            $state.go($state.current, $stateParams, {reload: true});
+        var videoId = (videoData && videoData.id) || $stateParams.videoId;
+        apiService.websocket.createSession(videoId).then(function (resp) {
+          var sessionId = resp && resp.data && resp.data.sessionId;
+          if (!sessionId) {
+            return;
           }
+          $stateParams.sessionId = sessionId;
+          $state.go($state.current, $stateParams, {reload: true});
         });
       },
 
@@ -242,16 +253,15 @@ angular.module('streama').factory('playerService',
         if(!video.files || !video.files.length){
           hasError = true;
           alertify.alert($filter('translate')('MESSAGES.FILE_MISSING'), function () {
-            if($rootScope.currentUser.authorities.length){
+            if($rootScope.currentUser && $rootScope.currentUser.authorities && $rootScope.currentUser.authorities.length){
               if(video.show){
                 $state.go('admin.show', {showId: video.show.id});
               }else{
                 $state.go('admin.movie', {movieId: video.id});
               }
-            }else{
+            }else if ($rootScope.currentUser){
               $state.go('dash', {});
             }
-
           });
         }
 
@@ -267,9 +277,9 @@ angular.module('streama').factory('playerService',
         if(videoSource && videoSource.indexOf(basePath) == -1 && !externalLink){
           hasError = true;
           alertify.alert($filter('translate')('MESSAGES.WRONG_BASEPATH', {basePath: basePath}), function () {
-            if(_.find($rootScope.currentUser.authorities, {authority: "ROLE_ADMIN"})){
+            if($rootScope.currentUser && _.find($rootScope.currentUser.authorities, {authority: "ROLE_ADMIN"})){
               $state.go('settings.settings');
-            }else{
+            }else if ($rootScope.currentUser){
               $state.go('dash', {});
             }
 
@@ -280,7 +290,12 @@ angular.module('streama').factory('playerService',
 
       registerSocketListener: function () {
         if($stateParams.sessionId){
-          socketService.registerPlayerSessonListener($stateParams.sessionId);
+          watchPartyService.init($stateParams.sessionId, function (localStream, remoteStream) {
+            $rootScope.$broadcast('watchPartyStreams', { localStream: localStream, remoteStream: remoteStream });
+          });
+          socketService.registerPlayerSessonListener($stateParams.sessionId, function () {
+            watchPartyService.onSocketConnected();
+          });
         }
       },
 
@@ -288,6 +303,7 @@ angular.module('streama').factory('playerService',
         console.log('%c $stateChangeSuccess', 'color: deeppink; font-weight: bold; text-shadow: 0 0 5px deeppink;');
         var that = this;
         $interval.cancel(that.viewingStatusSaveInterval);
+        watchPartyService.destroy();
         socketService.unsubscribe();
       },
 
@@ -319,7 +335,7 @@ angular.module('streama').factory('playerService',
 
 
       onVideoClick: function () {
-        if($rootScope.currentUser.pauseVideoOnClick){
+        if($rootScope.currentUser && $rootScope.currentUser.pauseVideoOnClick){
           $rootScope.$broadcast('triggerVideoToggle');
         }
       }

@@ -1,35 +1,68 @@
-<div class="video-wrapper-inner"  ng-mousemove="showControls()" ng-mouseleave="delayHideControls()" ng-class="{'controls-visible': controlsVisible}">
+<div class="video-wrapper-inner"
+     ng-mousemove="onMouseMove()"
+     ng-mouseleave="onMouseLeave()"
+     ng-click="clickVideo($event)"
+     ng-class="{'controls-visible': controlsVisible && !controlsLocked, 'controls-locked': controlsLocked, 'fs-landscape-cinema': isLandscapeCinema, 'wp-party-active': wpState.active, 'wp-has-side-call': wpState.active && wpState.callDocked && !wpState.callMinimized && (wpState.hasLocalVideo || wpState.hasRemoteVideo || wpState.callState !== 'idle')}">
 
-  <div>
-    <div class="volume-info" ng-show="volumeChanged">
-      {{volumeLevel * 10}}% Volume
+  <!-- Subtle volume / scrub HUD pill -->
+  <div class="fs-hud-pill" ng-show="volumeChanged || currentTimeChanged">
+    <span ng-show="volumeChanged">Volume {{volumeLevel * 10}}%</span>
+    <span ng-show="currentTimeChanged">
+      <strong>{{currentTime | secondsToTimeDisplay}}</strong> / {{videoDuration | secondsToTimeDisplay}}
+    </span>
+  </div>
+
+  <!-- Screen Unlock Tap Badge (shown briefly when controls are locked) -->
+  <button type="button" class="fs-lock-pill" ng-if="controlsLocked && lockHintVisible" ng-click="toggleLock($event)">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+      <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+    </svg>
+    <span>Locked · Tap to unlock</span>
+  </button>
+
+  <!-- Fly Stream Top Scrim & Navigation -->
+  <div class="fs-top-bar" ng-class="{'visible': controlsVisible && !controlsLocked}" ng-click="$event.stopPropagation()">
+    <div class="fs-top-left">
+      <button type="button" class="fs-circle-icon" ng-if="$root.currentUser" ng-click="closeVideo(); $event.stopPropagation();" title="Back to Library">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+      </button>
+      <div class="fs-top-title-wrap">
+        <span class="fs-top-title">{{options.videoMetaTitle}}</span>
+        <span class="fs-top-subtitle" ng-if="options.videoMetaSubtitle">{{options.videoMetaSubtitle}}</span>
+        <span class="fs-party-dot-badge" ng-if="wpState.active">
+          <i class="dot" ng-class="{'online': wpState.partnerConnected}"></i>
+          {{wpState.partnerConnected ? '2 watching' : 'Watch Party'}}
+        </span>
+      </div>
     </div>
 
-    <div class="volume-info" ng-show="currentTimeChanged">
-      <br>
-      <strong ng-show="currentTime">
-        <span>{{currentTime | secondsToTimeDisplay}}</span>
-      </strong>
-      <span>{{videoDuration | secondsToTimeDisplay}}</span>
+    <div class="fs-top-right-base">
+      <button type="button" class="fs-icon-btn" ng-if="options.showSocketSession && $root.currentUser && !wpState.active" ng-click="createNewPlayerSession(); $event.stopPropagation();" title="Start Watch Party &amp; Invite">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+          <circle cx="9" cy="7" r="4"></circle>
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+        </svg>
+      </button>
+      <button type="button" class="fs-icon-btn" ng-click="toggleLock($event)" title="Lock Screen Touches">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 9.9-1"></path>
+        </svg>
+      </button>
     </div>
   </div>
 
-  <i class="ion-android-arrow-back player-back" ng-class="{'visible': controlsVisible}" ng-click="closeVideo()"></i>
-
-
-  <div class="spinner" ng-show="loading && !isTranscoding">
-    <div class="bounce1"></div>
-    <div class="bounce2"></div>
-    <div class="bounce3"></div>
-  </div>
+  <!-- Clean Fly Stream rotating arc spinner -->
+  <div class="fs-arc-spinner" ng-show="loading && !isTranscoding"></div>
 
   <div class="transcoding-overlay" ng-show="isTranscoding">
     <div class="transcoding-content">
-      <div class="spinner transcoding-spinner">
-        <div class="bounce1"></div>
-        <div class="bounce2"></div>
-        <div class="bounce3"></div>
-      </div>
+      <div class="fs-arc-spinner"></div>
       <h3>{{'VIDEO.TRANSCODING_TITLE' | translate}}</h3>
       <p>{{'VIDEO.TRANSCODING_MESSAGE' | translate}}</p>
       <div class="transcoding-progress-bar" ng-if="transcodingProgress > 0">
@@ -39,180 +72,207 @@
     </div>
   </div>
 
-  <div class="overlay" ng-class="{'visible': overlayVisible}" ng-if="options.videoOverlayEnabled">
+  <!-- Minimal paused overlay (solo only) -->
+  <div class="overlay" ng-class="{'visible': overlayVisible && !wpState.active && !controlsLocked}" ng-if="options.videoOverlayEnabled">
     <div class="video-info">
-      <p>You're watching</p>
-
+      <p>Paused</p>
       <h1>{{options.videoMetaTitle}}</h1>
-      <h3>{{options.videoMetaSubtitle}}</h3>
-      <p ng-if="!isMobile">{{options.videoMetaDescription}}</p>
+      <h3 ng-if="options.videoMetaSubtitle">{{options.videoMetaSubtitle}}</h3>
     </div>
   </div>
-
 
   <div class="next-video-overlay" ng-if="isNextVideoShowing">
-      <div class="row next-video-overlay-inner">
-        <div class="col-xs-3">
-          <streama-video-image video="options.nextVideo" type="poster" size="154"></streama-video-image>
-        </div>
-        <div class="col-xs-8">
-          <h4>{{'VIDEO.UPNEXT' | translate}}</h4>
-          <h3>{{options.nextVideo.fullTitle || options.nextVideo.title}}</h3>
-          <p>{{options.nextVideo.overview.length > 150 ? options.nextVideo.overview.substring(0, 150) + '...' : options.nextVideo.overview}}</p>
-
-          <button class="play-button with-label" ng-click="next()"> <span class="play-label">play now</span> <i class="ion-ios-play"></i></button>
-        </div>
+    <div class="row next-video-overlay-inner">
+      <div class="col-xs-3">
+        <streama-video-image video="options.nextVideo" type="poster" size="154"></streama-video-image>
       </div>
+      <div class="col-xs-8">
+        <h4>{{'VIDEO.UPNEXT' | translate}}</h4>
+        <h3>{{options.nextVideo.fullTitle || options.nextVideo.title}}</h3>
+        <p>{{options.nextVideo.overview.length > 150 ? options.nextVideo.overview.substring(0, 150) + '...' : options.nextVideo.overview}}</p>
+        <button class="play-button with-label" ng-click="next()"> <span class="play-label">Play Next</span> <i class="ion-ios-play"></i></button>
+      </div>
+    </div>
   </div>
 
-  <i ng-if="isMobile && !playing && canplay" class="play-button ion-ios-play" ng-click="pause();play()"></i>
+  <!-- Clean center Play/Pause pill on touch mobile or paused -->
+  <button type="button" class="fs-center-play" ng-if="!controlsLocked && canplay && !loading && (!playing || ((isMobile || isTouchDevice) && controlsVisible))" ng-click="playing ? pause() : play(); showControls(); $event.stopPropagation();" aria-label="Play or Pause">
+    <svg ng-if="!playing" width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
+      <polygon points="6 3 20 12 6 21 6 3"></polygon>
+    </svg>
+    <svg ng-if="playing" width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
+      <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+      <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+    </svg>
+  </button>
 
-  <div class="player-controls-wrapper player-active no-select" ng-class="{'visible': controlsVisible}" ng-hide="loading && !initialPlay">
+  <!-- Fly Stream Bottom Scrim + Full-width Seekbar + Borderless Controls -->
+  <div class="player-controls-wrapper player-active no-select" ng-class="{'visible': controlsVisible && !controlsLocked}" ng-hide="loading && !initialPlay && !controlsVisible" ng-click="$event.stopPropagation()">
 
-    <div class="slider-ui-wrapper" ng-show="!volumeOpen">
-      <div id="playerDurationSlider" class="player-ui-slider" ui-slider="scrubberOptions" min="0" max="{{videoDuration}}" ng-model="currentTime"></div>
-      <div class="time-display">
-        <strong ng-show="currentTime">
-          <span ng-if="currentTime >= 3600">{{currentTime | secondsToDateTime | date:'hh:mm:ss'}}</span>
-          <span ng-if="currentTime < 3600">{{currentTime | secondsToDateTime | date:'mm:ss'}}</span>
-        </strong>
-        <span ng-if="videoDuration >= 3600">{{videoDuration | secondsToDateTime | date:'hh:mm:ss'}}</span>
-        <span ng-if="videoDuration < 3600">{{videoDuration | secondsToDateTime | date:'mm:ss'}}</span>
+    <div class="slider-ui-wrapper fs-seek-row">
+      <div class="fs-seek-touch-area">
+        <div id="playerDurationSlider" class="player-ui-slider" ui-slider="scrubberOptions" min="0" max="{{videoDuration}}" ng-model="currentTime"></div>
       </div>
     </div>
 
-    <section class="player-control-bar no-select">
-      <div class="player-control-button player-skip-rewind icon-rotate-ccw3" ng-click="skip('rewind', 10)">
-        <span class="player-skip-number">10</span>
-      </div>
-      <div class="player-control-button player-skip-fast-forward icon-rotate-cw3" ng-click="skip('fastForward', 10)">
-        <span class="player-skip-number">10</span>
-      </div>
+    <section class="player-control-bar no-select fs-controls-row">
+      <div class="fs-controls-left">
+        <button type="button" class="player-control-button fs-btn" ng-click="playing ? pause() : play()" title="{{playing ? 'Pause' : 'Play'}}">
+          <svg ng-if="!playing" width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
+            <polygon points="6 4 20 12 6 20 6 4"></polygon>
+          </svg>
+          <svg ng-if="playing" width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+            <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+          </svg>
+        </button>
 
-      <div class="player-control-button player-play-pause play ion-play" ng-show="!playing" ng-click="play()"></div>
-      <div class="player-control-button player-play-pause play ion-pause" ng-show="playing" ng-click="pause()"></div>
+        <button type="button" class="player-control-button fs-btn" ng-click="skip('rewind', 10)" title="Back 10s">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+            <path d="M3 3v5h5"></path>
+            <text x="12" y="15.1" text-anchor="middle" fill="currentColor" stroke="none" font-size="6.8" font-weight="700" letter-spacing="-0.3" font-family="Inter, sans-serif">10</text>
+          </svg>
+        </button>
 
+        <button type="button" class="player-control-button fs-btn" ng-click="skip('fastForward', 10)" title="Forward 10s">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-3-6.7L21 8"></path>
+            <path d="M21 3v5h-5"></path>
+            <text x="12" y="15.1" text-anchor="middle" fill="currentColor" stroke="none" font-size="6.8" font-weight="700" letter-spacing="-0.3" font-family="Inter, sans-serif">10</text>
+          </svg>
+        </button>
 
-      <div class="volume-control player-control-button volume" ng-mouseleave="volumeOpen = false" ng-mouseenter="volumeOpen = true">
-        <i ng-class="{
-        'ion-volume-mute': volumeLevel == 0,
-        'ion-volume-low': volumeLevel > 0 && volumeLevel < 3,
-        'ion-volume-medium': volumeLevel >= 3 && volumeLevel < 6,
-        'ion-volume-high': volumeLevel >= 6
-        }" ng-click="playerVolumeToggle()"
-        ></i>
+        <div class="volume-control player-control-button fs-btn" ng-mouseleave="volumeOpen = false" ng-mouseenter="volumeOpen = true">
+          <button type="button" class="fs-icon-inner" ng-click="playerVolumeToggle()" title="Mute / Unmute">
+            <svg ng-if="volumeLevel == 0" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <line x1="23" y1="9" x2="17" y2="15"></line>
+              <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+            <svg ng-if="volumeLevel > 0" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path ng-if="volumeLevel >= 6" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+          </button>
 
-        <div id="player-menu-volume" class="player-menu" ng-show="volumeOpen">
-          <div class="volume-menu-content">
-
-            <div id="playerVolumeSlider" class="player-ui-slider volume-scrubber" ui-slider="volumeScrubberOptions"  min="0" max="10" step="1" ng-model="volumeLevel"></div>
-          </div>
-        </div>
-      </div>
-
-
-      <div class="player-status">
-        <span class="player-status-main-title">{{options.videoMetaTitle}}</span>
-        <span>{{options.videoMetaSubtitle}}</span>
-      </div>
-
-      <a class="player-control-button player-next-episode ion-edit" ng-click="options.onEditVideo()" ng-if="$root.currentUser.isContentManager"></a>
-
-      <a class="player-control-button player-next-episode ion-ios-cloud-download" ng-if="options.showDownloadButton" href="{{options.videoSrc}}" download="{{options.originalFilename}}"></a>
-
-      <div class="player-control-button player-next-episode ion-ios-skipforward" ng-if="options.showNextButton" ng-click="next()"></div>
-
-      <div class="player-control-button player-episode-selector" ng-if="options.showEpisodeBrowser">
-        <i class="ion-ios-browsers" ng-click="episodeBrowseOpen = !episodeBrowseOpen"></i>
-        <div id="player-menu-episode-selector" class="player-menu" ng-show="episodeBrowseOpen">
-          <div class="episode-selector-container">
-            <div class="episode-selector-slider" ng-class="{'slide-left': options.selectedEpisodes}">
-              <div class="season-list-container">
-                <h2 class="seasons-title">{{options.videoMetaTitle}}</h2>
-                <ul class="season-list">
-                  <li class="season" ng-click="toggleSelectEpisodes(episodes)"
-                      ng-repeat="(season, episodes) in options.episodeList">
-                    <span>{{'VIDEO.SEASON' | translate}} {{season}}</span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-
-            <div class="episode-selector-slider" ng-class="{'slide-left': options.selectedEpisodes}">
-              <div class="season-list-container">
-                <h2 class="seasons-title" ng-click="toggleSelectEpisodes()">
-                  <span class="back-button"><i class="ion-chevron-left"></i></span>
-                  {{'VIDEO.SEASON' | translate}} {{options.selectedEpisodes[0].season_number}}
-                </h2>
-                <ul class="episode-list">
-                  <li class="episode" ng-repeat="episode in options.selectedEpisodes"
-                      ng-class="{'current': (episode.episode_number == options.currentEpisode.episode && episode.season_number == options.currentEpisode.season), 'no-files': !episode.hasFile}" >
-                    <div class="flex-wrapper">
-                      <div class="episode-thumb">
-                        <img ng-if="episode.still_path" ng-src="https://image.tmdb.org/t/p/w185/{{episode.still_path}}"/>
-                        <img ng-if="!episode.still_path && episode.still_image_src" ng-src="{{episode.still_image_src}}"/>
-                        <div ng-if="!episode.still_path && !episode.still_image_src" class="fallback-image"></div>
-                      </div>
-                      <span class="episode-number">{{episode.episode_number | padnumber:2}}</span>
-                      <span class="episode-name" ng-click="visible = !visible">{{episode.name}}</span>
-                      <span class="episode-play" ng-if="episode.hasFile" ui-sref="player({videoId: episode.id})"><i class="ion-play"></i></span>
-                    </div>
-                    <streama-progress-bar ng-if="episode.currentPlayTime" video="episode" hide-time="true"></streama-progress-bar>
-
-
-                    <div class="extra-episode-info" ng-if="visible || (episode.episode_number == video.episode_number && episode.season_number == video.season_number)">
-                      <div class="image-wrapper">
-                        <img ng-if="episode.still_path" ng-src="https://image.tmdb.org/t/p/w92/{{episode.still_path}}"/>
-                        <img ng-if="!episode.still_path && episode.still_image_src" ng-src="{{episode.still_image_src}}"/>
-                        <div ng-if="!episode.still_path && !episode.still_image_src" class="fallback-image"></div>
-                      </div>
-
-                      <p>{{episode.overview.length > 250 ? (episode.overview.substring(0, 250) + '...') : episode.overview}}</p>
-                    </div>
-                  </li>
-                </ul>
-              </div>
+          <div id="player-menu-volume" class="player-menu" ng-show="volumeOpen">
+            <div class="volume-menu-content">
+              <div id="playerVolumeSlider" class="player-ui-slider volume-scrubber" ui-slider="volumeScrubberOptions" min="0" max="10" step="1" ng-model="volumeLevel"></div>
             </div>
           </div>
         </div>
+
+        <div class="time-display fs-inline-time">
+          <strong>
+            <span ng-if="currentTime >= 3600">{{currentTime | secondsToDateTime | date:'hh:mm:ss'}}</span>
+            <span ng-if="currentTime < 3600">{{(currentTime || 0) | secondsToDateTime | date:'mm:ss'}}</span>
+          </strong>
+          <span class="fs-time-sep">/</span>
+          <span>
+            <span ng-if="videoDuration >= 3600">{{videoDuration | secondsToDateTime | date:'hh:mm:ss'}}</span>
+            <span ng-if="videoDuration < 3600">{{(videoDuration || 0) | secondsToDateTime | date:'mm:ss'}}</span>
+          </span>
+        </div>
       </div>
-      <div class="player-control-button player-fill-screen ion-android-wifi" ng-if="options.showSocketSession" ng-click="createNewPlayerSession()"></div>
-      <!--<div class="player-control-button player-fill-screen ion-android-textsms" ng-if="options.videoTrack" ng-class="{'inactive': !isTextTrackVisible}" ng-click="toggleTextTrack()"></div>-->
 
+      <div class="fs-controls-right">
+        <button type="button" class="player-control-button fs-btn" ng-click="options.onEditVideo()" ng-if="$root.currentUser.isContentManager" title="Edit Video">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+          </svg>
+        </button>
 
+        <a class="player-control-button fs-btn" ng-if="options.showDownloadButton" href="{{options.videoSrc}}" download="{{options.originalFilename}}" title="Download File">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+        </a>
 
-      <div class="player-control-button player-fill-screen ion-android-textsms" ng-if="options.subtitles.length >= 1 || options.videoFiles.length > 1" ng-click="openPlaybackOptions()"></div>
+        <button type="button" class="player-control-button fs-btn" ng-if="options.showNextButton" ng-click="next()" title="Next">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <polygon points="5 4 15 12 5 20 5 4"></polygon>
+            <line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2" stroke-linecap="round"></line>
+          </svg>
+        </button>
 
+        <div class="player-control-button player-episode-selector" ng-if="options.showEpisodeBrowser">
+          <i class="ion-ios-browsers" ng-click="episodeBrowseOpen = !episodeBrowseOpen"></i>
+          <div id="player-menu-episode-selector" class="player-menu" ng-show="episodeBrowseOpen">
+            <div class="episode-selector-container">
+              <div class="episode-selector-slider" ng-class="{'slide-left': options.selectedEpisodes}">
+                <div class="season-list-container">
+                  <h2 class="seasons-title">{{options.videoMetaTitle}}</h2>
+                  <ul class="season-list">
+                    <li class="season" ng-click="toggleSelectEpisodes(episodes)" ng-repeat="(season, episodes) in options.episodeList">
+                      <span>{{'VIDEO.SEASON' | translate}} {{season}}</span>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+              <div class="episode-selector-slider" ng-class="{'slide-left': options.selectedEpisodes}">
+                <div class="season-list-container">
+                  <h2 class="seasons-title" ng-click="toggleSelectEpisodes()">
+                    <span class="back-button"><i class="ion-chevron-left"></i></span>
+                    {{'VIDEO.SEASON' | translate}} {{options.selectedEpisodes[0].season_number}}
+                  </h2>
+                  <ul class="episode-list">
+                    <li class="episode" ng-repeat="episode in options.selectedEpisodes"
+                        ng-class="{'current': (episode.episode_number == options.currentEpisode.episode && episode.season_number == options.currentEpisode.season), 'no-files': !episode.hasFile}" >
+                      <div class="flex-wrapper">
+                        <div class="episode-thumb">
+                          <img ng-if="episode.still_path" ng-src="https://image.tmdb.org/t/p/w185/{{episode.still_path}}"/>
+                          <img ng-if="!episode.still_path && episode.still_image_src" ng-src="{{episode.still_image_src}}"/>
+                          <div ng-if="!episode.still_path && !episode.still_image_src" class="fallback-image"></div>
+                        </div>
+                        <span class="episode-number">{{episode.episode_number | padnumber:2}}</span>
+                        <span class="episode-name" ng-click="visible = !visible">{{episode.name}}</span>
+                        <span class="episode-play" ng-if="episode.hasFile" ui-sref="player({videoId: episode.id})"><i class="ion-play"></i></span>
+                      </div>
+                      <streama-progress-bar ng-if="episode.currentPlayTime" video="episode" hide-time="true"></streama-progress-bar>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
 
+        <button type="button" class="player-control-button fs-btn" ng-click="openPlaybackOptions()" title="Subtitles, Delay &amp; Tracks">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+            <path d="M9.5 10.5a2 2 0 1 0 0 3"></path>
+            <path d="M15.5 10.5a2 2 0 1 0 0 3"></path>
+          </svg>
+        </button>
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-      <div class="player-control-button player-fill-screen"
-           ng-click="fullScreen()" ng-class="{'ion-arrow-shrink': isFullScreen, 'ion-arrow-expand': !isFullScreen}"></div>
+        <button type="button" class="player-control-button fs-btn" ng-click="fullScreen()" title="{{isFullScreen ? 'Exit Fullscreen' : 'Fullscreen'}}">
+          <svg ng-if="!isFullScreen" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <polyline points="9 21 3 21 3 15"></polyline>
+            <line x1="21" y1="3" x2="14" y2="10"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+          <svg ng-if="isFullScreen" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="4 14 10 14 10 20"></polyline>
+            <polyline points="20 10 14 10 14 4"></polyline>
+            <line x1="14" y1="10" x2="21" y2="3"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+        </button>
+      </div>
     </section>
   </div>
 
-  <video ng-if="isInitialized" id="video" ng-src="{{options.videoSrc}}" type="{{options.videoType}}" ng-click="clickVideo()" class="subtitle-size-{{options.subtitleSize}} subtitle-size-custom-{{getCustomSubtitleSize()}}">
+  <video ng-if="isInitialized" id="video" preload="auto" playsinline webkit-playsinline ng-src="{{options.videoSrc}}" type="{{options.videoType}}" class="subtitle-size-{{options.subtitleSize}} subtitle-size-custom-{{getCustomSubtitleSize()}}">
     <track ng-repeat="subtitle in options.subtitles" ng-src="{{subtitle.src}}" kind="subtitles" id="subtitle-{{subtitle.id}}"
            srclang="{{subtitle.subtitleSrcLang}}" label="{{subtitle.subtitleLabel}}" src="{{subtitle.src}}">
   </video>
 
+  <watch-party-overlay></watch-party-overlay>
+
 </div>
-
-
